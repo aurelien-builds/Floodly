@@ -80,10 +80,16 @@ export async function syncMutationToFirestoreAndTabs(payload: {
 
   try {
     if (payload.reset) {
-      for (const colName of ["reports", "threads", "messages", "agentTraces"]) {
-        const snap = await getDocs(collection(db, colName));
-        await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, colName, d.id))));
-      }
+      void (async () => {
+        try {
+          for (const colName of ["reports", "threads", "messages", "agentTraces"]) {
+            const snap = await getDocs(collection(db, colName));
+            await Promise.all(snap.docs.map((d) => deleteDoc(doc(db, colName, d.id))));
+          }
+        } catch {
+          // non-blocking if Cloud Firestore API is still propagating
+        }
+      })();
       return;
     }
     const ops: Promise<unknown>[] = [];
@@ -99,7 +105,9 @@ export async function syncMutationToFirestoreAndTabs(payload: {
     if (payload.trace) {
       ops.push(setDoc(doc(db, "agentTraces", payload.trace.id), payload.trace, { merge: true }));
     }
-    await Promise.all(ops);
+    void Promise.all(ops).catch(() => {
+      // non-blocking background mirror to Cloud Firestore
+    });
   } catch (err) {
     console.warn("Firestore client mirror warning:", err);
   }
