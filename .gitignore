@@ -11,6 +11,11 @@ next-env.d.ts
 # Local runtime store
 /.data/
 
+# Raw demo recordings & duplicate source assets (served copies live in public/demo-scenarios/)
+/demo/
+/flood-audio/
+/flood-images/
+
 # Secrets & Environment Variables (NEVER COMMIT)
 .env
 .env.local

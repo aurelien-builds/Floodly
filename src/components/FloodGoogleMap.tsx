@@ -20,7 +20,7 @@ export interface FloodGoogleMapProps {
   heightClassName?: string;
 }
 
-const DEFAULT_SEA_CENTER = { lat: 1.3048, lng: 103.8318 };
+const DEFAULT_SEA_CENTER = { lat: 13.7295, lng: 100.5785 };
 
 function getMarkerBadgeClasses(report: FloodReport): {
   bg: string;
@@ -109,10 +109,10 @@ export function FloodGoogleMap({
 
   return (
     <div className={`relative w-full ${heightClassName} rounded-2xl overflow-hidden border border-slate-200 shadow-sm`}>
-      <APIProvider apiKey={apiKey} region="SG" language="en">
+      <APIProvider apiKey={apiKey} region="TH" language="en">
         <Map
           defaultCenter={initialCenter}
-          defaultZoom={15}
+          defaultZoom={14}
           mapId="DEMO_MAP_ID"
           internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
           gestureHandling="greedy"

@@ -254,6 +254,7 @@ export function CouncilOpsDashboard() {
 
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [resetting, setResetting] = useState<boolean>(false);
+  const [seeding, setSeeding] = useState<boolean>(false);
   const [busyReportId, setBusyReportId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
@@ -447,6 +448,30 @@ export function CouncilOpsDashboard() {
       );
     } finally {
       setBusyReportId(null);
+    }
+  }
+
+  async function handleSeedDemo() {
+    setSeeding(true);
+    setActionError(null);
+    try {
+      const res = await fetch("/api/ops", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ action: "seed" }),
+      });
+      if (!res.ok) {
+        throw new Error("Failed to reload demo dataset");
+      }
+      await syncMutationToFirestoreAndTabs({});
+      setSelectedReportId(null);
+      setSelectedCorridorId(null);
+      setConfirmReset(false);
+      await refresh();
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "Reload demo failed");
+    } finally {
+      setSeeding(false);
     }
   }
 
@@ -1061,9 +1086,22 @@ export function CouncilOpsDashboard() {
         </p>
         <p className="text-xs text-slate-500 max-w-md mx-auto">
           {reports.length === 0
-            ? "Submit a street flood photo or Voice SOS from the Resident portal (/) to see real-time corridor aggregation, exact GPS pins, and Gemini telemetry appear here."
+            ? "Submit a street flood photo or Voice SOS from the Resident portal (/), or restore the 15-scenario Bangkok monsoon demo pack in one click."
             : "Clear the corridor or status filter above to inspect all active incidents."}
         </p>
+        {reports.length === 0 && (
+          <div className="pt-2">
+            <button
+              type="button"
+              disabled={seeding}
+              onClick={() => void handleSeedDemo()}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold shadow-sm transition-colors disabled:opacity-60"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>{seeding ? "Loading Demo City..." : "Reload Demo Data"}</span>
+            </button>
+          </div>
+        )}
       </div>
     );
   }
@@ -1237,16 +1275,31 @@ export function CouncilOpsDashboard() {
               <span>/stage</span>
             </Link>
 
-            {/* Confirmed Reset Map Button */}
+            {/* 1-Click Reload Demo Data Button */}
+            <button
+              type="button"
+              disabled={seeding || resetting}
+              onClick={() => void handleSeedDemo()}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/40 text-sky-200 text-[11px] font-bold transition-colors disabled:opacity-60"
+              title="Restore full 15-scenario Bangkok monsoon demo dataset, bilingual chats, and Gemini X-Ray traces"
+            >
+              <Sparkles className="w-3 h-3 text-sky-300" />
+              <span className="hidden sm:inline">
+                {seeding ? "Loading..." : "Reload Demo Data"}
+              </span>
+              <span className="sm:hidden">{seeding ? "..." : "Demo"}</span>
+            </button>
+
+            {/* Confirmed Clear Map Button */}
             {!confirmReset ? (
               <button
                 type="button"
                 onClick={() => setConfirmReset(true)}
                 className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 text-[11px] font-medium transition-colors"
-                title="Clear all reports, chats, and traces for a fresh demo retake"
+                title="Clear all reports, chats, and traces to empty for a fresh demo retake"
               >
                 <RotateCcw className="w-3 h-3" />
-                <span className="hidden sm:inline">Reset Map</span>
+                <span className="hidden sm:inline">Clear Map</span>
               </button>
             ) : (
               <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-red-950/90 border border-red-500/60">

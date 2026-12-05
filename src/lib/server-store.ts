@@ -1,5 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
+import { buildSeedBangkokStore } from "./demo-scenarios";
 import type {
   AgentTraceEvent,
   AidThread,
@@ -14,6 +15,7 @@ interface StoreShape {
   threads: AidThread[];
   messages: ChatMessage[];
   traces: AgentTraceEvent[];
+  explicitlyCleared?: boolean;
 }
 
 const DATA_DIR = path.join(process.cwd(), ".data");
@@ -29,30 +31,54 @@ if (!globalForStore.__floodlyListeners) {
   globalForStore.__floodlyListeners = new Set<Listener>();
 }
 
-function getEmptyStore(): StoreShape {
+function getEmptyStore(explicitlyCleared = true): StoreShape {
   return {
     reports: [],
     threads: [],
     messages: [],
     traces: [],
+    explicitlyCleared,
+  };
+}
+
+function getSeededStore(): StoreShape {
+  const seeded = buildSeedBangkokStore();
+  return {
+    reports: seeded.reports,
+    threads: seeded.threads,
+    messages: seeded.messages,
+    traces: seeded.traces,
+    explicitlyCleared: false,
   };
 }
 
 function readDiskStore(): StoreShape {
   try {
     if (!fs.existsSync(STORE_PATH)) {
-      return getEmptyStore();
+      const seeded = getSeededStore();
+      writeDiskStore(seeded);
+      return seeded;
     }
     const raw = fs.readFileSync(STORE_PATH, "utf-8");
     const parsed = JSON.parse(raw) as Partial<StoreShape>;
+    const reports = Array.isArray(parsed.reports) ? parsed.reports : [];
+    const explicitlyCleared = Boolean(parsed.explicitlyCleared);
+    if (reports.length === 0 && !explicitlyCleared) {
+      const seeded = getSeededStore();
+      writeDiskStore(seeded);
+      return seeded;
+    }
     return {
-      reports: Array.isArray(parsed.reports) ? parsed.reports : [],
+      reports,
       threads: Array.isArray(parsed.threads) ? parsed.threads : [],
       messages: Array.isArray(parsed.messages) ? parsed.messages : [],
       traces: Array.isArray(parsed.traces) ? parsed.traces : [],
+      explicitlyCleared,
     };
   } catch {
-    return getEmptyStore();
+    const seeded = getSeededStore();
+    writeDiskStore(seeded);
+    return seeded;
   }
 }
 
@@ -78,7 +104,10 @@ export function isFirestoreConfigured(): boolean {
 export function getSnapshot(): FloodlySnapshot {
   const store = readDiskStore();
   return {
-    ...store,
+    reports: store.reports,
+    threads: store.threads,
+    messages: store.messages,
+    traces: store.traces,
     storageMode: isFirestoreConfigured() ? "FIRESTORE" : "LOCAL_REALTIME",
   };
 }
@@ -141,6 +170,7 @@ export function saveFloodReport(report: FloodReport): FloodReport {
   const nextReports = recomputeCorridorTrends([report, ...withoutExisting], report.corridorId);
   nextReports.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   store.reports = nextReports;
+  store.explicitlyCleared = false;
   writeDiskStore(store);
   notifyAll();
   return store.reports.find((r) => r.id === report.id) ?? report;
@@ -201,8 +231,14 @@ export function appendAgentTrace(trace: AgentTraceEvent): AgentTraceEvent {
   return trace;
 }
 
+export function seedDemoData(): FloodlySnapshot {
+  const seeded = getSeededStore();
+  writeDiskStore(seeded);
+  return notifyAll();
+}
+
 export function resetAllDemoData(): FloodlySnapshot {
-  const empty = getEmptyStore();
+  const empty = getEmptyStore(true);
   writeDiskStore(empty);
   return notifyAll();
 }

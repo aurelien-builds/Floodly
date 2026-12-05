@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import {
   appendAgentTrace,
   resetAllDemoData,
+  seedDemoData,
   updateFloodReport,
 } from "@/lib/server-store";
 import type { AidStatus } from "@/lib/types";
@@ -9,10 +10,15 @@ import type { AidStatus } from "@/lib/types";
 export async function POST(req: Request) {
   try {
     const body = (await req.json()) as {
-      action: "reset" | "update_status";
+      action: "seed" | "reset" | "update_status";
       reportId?: string;
       status?: AidStatus;
     };
+
+    if (body.action === "seed") {
+      const snap = seedDemoData();
+      return NextResponse.json({ ok: true, snapshot: snap });
+    }
 
     if (body.action === "reset") {
       const snap = resetAllDemoData();

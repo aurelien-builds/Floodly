@@ -27,6 +27,7 @@ import {
   MessageCircle,
   Mic,
   PhoneCall,
+  Play,
   Plus,
   Ruler,
   Share2,
@@ -34,6 +35,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Ship,
+  Sparkles,
   Square,
   Trash2,
   UserRound,
@@ -47,6 +49,11 @@ import {
   syncMutationToFirestoreAndTabs,
   useFloodlyRealtime,
 } from "@/lib/realtime-client";
+import {
+  DEMO_SCENARIOS,
+  type DemoScenario,
+  type DemoScenarioLang,
+} from "@/lib/demo-scenarios";
 import {
   getOrCreateTabSession,
   SUPPORTED_LANGUAGES,
@@ -71,8 +78,8 @@ export interface UnifiedCommunityAppProps {
   defaultTab?: CommunityTab;
 }
 
-const DEFAULT_COORDS = { lat: 1.3048, lng: 103.8318 };
-const DEFAULT_STREET = "Current Street Sector";
+const DEFAULT_COORDS = { lat: 13.7295, lng: 100.5785 };
+const DEFAULT_STREET = "Soi Sukhumvit 39";
 
 const AID_CATEGORY_OPTIONS: Array<{
   id: AidCategory;
@@ -390,6 +397,13 @@ export function UnifiedCommunityApp({
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [blockedDecision, setBlockedDecision] =
     useState<UploadSafetyDecision | null>(null);
+  const [demoPickerOpen, setDemoPickerOpen] = useState(false);
+  const [demoLangFilter, setDemoLangFilter] = useState<
+    "ALL" | DemoScenarioLang
+  >("ALL");
+  const [loadingDemoId, setLoadingDemoId] = useState<string | null>(null);
+  const [loadedDemoScenario, setLoadedDemoScenario] =
+    useState<DemoScenario | null>(null);
 
   // Tab 2 (My Status) state
   const [activeReportId, setActiveReportId] = useState<string | null>(null);
@@ -437,30 +451,13 @@ export function UnifiedCommunityApp({
   const audioChunksRef = useRef<Blob[]>([]);
   const recordTimerRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Hydrate tab/slot session + gentle GPS auto-detect
+  // Hydrate tab/slot session (keep Bangkok demo city center until user taps GPS or Pin)
   useEffect(() => {
     const tabSession = getOrCreateTabSession(sessionRole);
     setSession(tabSession);
     setNameInput(tabSession.displayName);
-
-    if (typeof navigator !== "undefined" && "geolocation" in navigator) {
-      setGpsStatus("locating");
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCoords({
-            lat: Number(pos.coords.latitude.toFixed(5)),
-            lng: Number(pos.coords.longitude.toFixed(5)),
-          });
-          setGpsStatus("locked");
-        },
-        () => {
-          setGpsStatus("fallback");
-        },
-        { enableHighAccuracy: false, timeout: 6000, maximumAge: 60000 }
-      );
-    } else {
-      setGpsStatus("fallback");
-    }
+    setCity("Bangkok");
+    setGpsStatus("pinned");
   }, [sessionRole]);
 
   // Cleanup timers, mic stream, and audio playback
@@ -523,6 +520,7 @@ export function UnifiedCommunityApp({
 
     return allThreads.filter(
       (t) =>
+        t.id.startsWith("thr-seed-") ||
         t.residentId === session.userId ||
         t.helperId === session.userId ||
         myReportIds.has(t.reportId)
@@ -820,6 +818,67 @@ export function UnifiedCommunityApp({
     });
   }
 
+  async function handleLoadDemoScenario(scenario: DemoScenario) {
+    if (loadingDemoId) return;
+    setLoadingDemoId(scenario.id);
+    setSubmitError(null);
+    setBlockedDecision(null);
+    try {
+      const [imgRes, audRes] = await Promise.all([
+        fetch(scenario.imagePath),
+        fetch(scenario.audioPath),
+      ]);
+      if (!imgRes.ok || !audRes.ok) {
+        throw new Error("Could not load demo scenario media.");
+      }
+
+      const [imgBlob, audBlob] = await Promise.all([
+        imgRes.blob(),
+        audRes.blob(),
+      ]);
+
+      const imgFile = new File([imgBlob], `${scenario.id}.png`, {
+        type: imgBlob.type || "image/png",
+      });
+      const compressedImg = await resizeImageFileToJpegDataUrl(
+        imgFile,
+        1280,
+        0.82
+      );
+
+      const audioBase64DataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (typeof reader.result === "string") resolve(reader.result);
+          else reject(new Error("Could not read demo audio"));
+        };
+        reader.onerror = () => reject(new Error("Could not read demo audio"));
+        reader.readAsDataURL(audBlob);
+      });
+
+      setImageDataUrl(compressedImg);
+      setAudioDataUrl(audioBase64DataUrl);
+      setStreetName(scenario.streetName);
+      setCity(scenario.city);
+      setCoords({ lat: scenario.lat, lng: scenario.lng });
+      setGpsStatus("pinned");
+      setPreAidNeeded(true);
+      setPreAidCategories(scenario.aidCategories);
+      setLoadedDemoScenario(scenario);
+      setDemoPickerOpen(false);
+
+      // Match session language to the demo scenario speaker
+      const updated = updateTabSession(sessionRole, {
+        preferredLanguage: scenario.preferredLanguage,
+      });
+      setSession(updated);
+    } catch {
+      setSubmitError("Could not load demo scenario assets. Please try again.");
+    } finally {
+      setLoadingDemoId(null);
+    }
+  }
+
   async function handleSubmitFloodReport(e: React.FormEvent) {
     e.preventDefault();
     if (!session || !imageDataUrl || submitting) return;
@@ -887,6 +946,7 @@ export function UnifiedCommunityApp({
         setNotes("");
         setPreAidNeeded(false);
         setPreAidCategories([]);
+        setLoadedDemoScenario(null);
         if (fileInputRef.current) fileInputRef.current.value = "";
 
         // Auto-jump to My Status tab immediately!
@@ -1250,6 +1310,168 @@ export function UnifiedCommunityApp({
                 </div>
               )}
 
+              {/* 1-Tap Demo Scenario Loader (15 linked photo + stressed audio presets) */}
+              <div className="bg-white rounded-2xl border border-indigo-200/90 shadow-2xs overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setDemoPickerOpen((v) => !v)}
+                  className="w-full px-3.5 py-2.5 flex items-center justify-between gap-2 bg-gradient-to-r from-indigo-50/90 via-sky-50/60 to-white hover:from-indigo-100/80 transition text-left"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-6 h-6 rounded-lg bg-indigo-600 text-white flex items-center justify-center shrink-0">
+                      <Sparkles className="w-3.5 h-3.5" />
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs font-extrabold text-slate-900 truncate">
+                        {loadedDemoScenario
+                          ? `Loaded: ${loadedDemoScenario.title}`
+                          : "Load Demo Scenario (15 Photo + Audio)"}
+                      </p>
+                      <p className="text-[10px] text-slate-500 truncate">
+                        {loadedDemoScenario
+                          ? `${loadedDemoScenario.lang} • ${loadedDemoScenario.depthLabel} • ${loadedDemoScenario.city} — tap to switch`
+                          : "5 Thai • 7 English • 3 French stressed SOS presets"}
+                      </p>
+                    </div>
+                  </div>
+                  <ChevronDown
+                    className={`w-4 h-4 text-indigo-600 shrink-0 transition-transform ${
+                      demoPickerOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                {demoPickerOpen && (
+                  <div className="p-2.5 border-t border-indigo-100 space-y-2 bg-slate-50/60">
+                    {/* Language Filter Pills */}
+                    <div className="flex items-center gap-1 flex-wrap">
+                      {(
+                        [
+                          { id: "ALL", label: "All (15)" },
+                          { id: "TH", label: "Thai (5)" },
+                          { id: "EN", label: "English (7)" },
+                          { id: "FR", label: "French (3)" },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() => setDemoLangFilter(tab.id)}
+                          className={`px-2.5 py-1 rounded-full text-[10px] font-extrabold border transition ${
+                            demoLangFilter === tab.id
+                              ? "bg-indigo-600 text-white border-indigo-600"
+                              : "bg-white text-slate-600 border-slate-200 hover:bg-slate-100"
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+
+                    {/* Scenario Cards */}
+                    <div className="max-h-64 overflow-y-auto space-y-1.5 pr-0.5">
+                      {DEMO_SCENARIOS.filter(
+                        (s) =>
+                          demoLangFilter === "ALL" || s.lang === demoLangFilter
+                      ).map((scenario) => {
+                        const isLoaded = loadedDemoScenario?.id === scenario.id;
+                        const isLoadingThis = loadingDemoId === scenario.id;
+                        const previewKey = `demo-preview-${scenario.id}`;
+                        const isPlayingThis = playingAudioKey === previewKey;
+                        return (
+                          <div
+                            key={scenario.id}
+                            className={`flex items-center gap-2 p-2 rounded-xl border bg-white transition ${
+                              isLoaded
+                                ? "border-indigo-400 ring-1 ring-indigo-200"
+                                : "border-slate-200 hover:border-indigo-300"
+                            }`}
+                          >
+                            {/* eslint-disable-next-line @next/next/no-img-element */}
+                            <img
+                              src={scenario.imagePath}
+                              alt={scenario.title}
+                              className="w-12 h-12 rounded-lg object-cover shrink-0 border border-slate-200"
+                            />
+                            <div className="flex-1 min-w-0">
+                              <div className="flex items-center gap-1 flex-wrap">
+                                <span className="px-1.5 py-0.5 rounded bg-slate-900 text-white text-[9px] font-extrabold">
+                                  {scenario.lang}
+                                </span>
+                                <span className="px-1.5 py-0.5 rounded bg-sky-100 text-sky-900 text-[9px] font-bold">
+                                  {scenario.depthLabel}
+                                </span>
+                                <span
+                                  className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                                    scenario.needType === "MEDICAL"
+                                      ? "bg-rose-100 text-rose-800"
+                                      : "bg-amber-100 text-amber-900"
+                                  }`}
+                                >
+                                  {scenario.needType === "MEDICAL"
+                                    ? "Medical"
+                                    : "Food/Water"}
+                                </span>
+                              </div>
+                              <p className="text-[11px] font-extrabold text-slate-900 truncate mt-0.5">
+                                {scenario.title}
+                              </p>
+                              <p className="text-[10px] text-slate-500 truncate">
+                                {scenario.summary}
+                              </p>
+                            </div>
+                            <div className="flex flex-col items-end gap-1 shrink-0">
+                              <button
+                                type="button"
+                                disabled={Boolean(loadingDemoId)}
+                                onClick={() =>
+                                  void handleLoadDemoScenario(scenario)
+                                }
+                                className="px-2.5 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-50 text-white text-[10px] font-extrabold inline-flex items-center gap-1"
+                              >
+                                {isLoadingThis ? (
+                                  <Loader2 className="w-3 h-3 animate-spin" />
+                                ) : isLoaded ? (
+                                  <Check className="w-3 h-3" />
+                                ) : null}
+                                {isLoaded ? "Loaded" : "Load"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  toggleAudioPlayback(
+                                    previewKey,
+                                    scenario.audioPath
+                                  )
+                                }
+                                className={`px-2 py-0.5 rounded-lg border text-[10px] font-bold inline-flex items-center gap-1 ${
+                                  isPlayingThis
+                                    ? "bg-red-50 border-red-300 text-red-700"
+                                    : "bg-slate-50 border-slate-200 text-slate-700 hover:bg-slate-100"
+                                }`}
+                                title="Preview SOS audio"
+                              >
+                                {isPlayingThis ? (
+                                  <>
+                                    <Square className="w-2.5 h-2.5 fill-current" />
+                                    Stop
+                                  </>
+                                ) : (
+                                  <>
+                                    <Play className="w-2.5 h-2.5 fill-current" />
+                                    Play
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
+
               <form
                 onSubmit={(e) => void handleSubmitFloodReport(e)}
                 className="bg-white rounded-2xl border border-slate-200 shadow-2xs p-3.5 space-y-3"
@@ -1379,9 +1601,30 @@ export function UnifiedCommunityApp({
 
                     {audioDataUrl && !isRecording && (
                       <div className="flex items-center gap-1 shrink-0">
-                        <span className="text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200">
-                          Voice Ready
-                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            toggleAudioPlayback("draft-voice-sos", audioDataUrl)
+                          }
+                          className={`inline-flex items-center gap-1 text-[10px] font-extrabold px-2 py-0.5 rounded-full border transition ${
+                            playingAudioKey === "draft-voice-sos"
+                              ? "bg-red-100 text-red-800 border-red-200"
+                              : "bg-emerald-100 text-emerald-800 border-emerald-200 hover:bg-emerald-200"
+                          }`}
+                          title="Play attached voice SOS"
+                        >
+                          {playingAudioKey === "draft-voice-sos" ? (
+                            <>
+                              <Square className="w-2.5 h-2.5 fill-current" />
+                              Stop
+                            </>
+                          ) : (
+                            <>
+                              <Play className="w-2.5 h-2.5 fill-current" />
+                              Voice Ready
+                            </>
+                          )}
+                        </button>
                         <button
                           type="button"
                           onClick={() => setAudioDataUrl(null)}

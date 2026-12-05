@@ -60,8 +60,8 @@ import { SocialFloodCardModal } from "./SocialFloodCardModal";
 
 type ResidentTab = "report" | "assessment" | "map" | "help";
 
-const DEFAULT_COORDS = { lat: 1.3048, lng: 103.8318 };
-const DEFAULT_STREET = "Current Street Sector";
+const DEFAULT_COORDS = { lat: 13.7295, lng: 100.5785 };
+const DEFAULT_STREET = "Soi Sukhumvit 39";
 
 const AID_CATEGORY_OPTIONS: Array<{
   id: AidCategory;
