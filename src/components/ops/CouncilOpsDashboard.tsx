@@ -10,11 +10,14 @@ import {
   ChevronDown,
   ChevronUp,
   Clock,
+  Columns2,
   Copy,
   Database,
   ExternalLink,
   FileText,
   Languages,
+  ListChecks,
+  Map as MapIcon,
   MapPin,
   Navigation,
   PhoneCall,
@@ -62,6 +65,7 @@ interface CorridorSummary {
 }
 
 type QueueFilter = "ALL" | "URGENT_SOS" | "RISING" | "DISPATCHED" | "RESOLVED";
+type OpsViewMode = "SPLIT" | "MAP" | "QUEUE" | "XRAY";
 
 const MOTORBIKE_RANK: Record<PassabilityTiers["motorbike"], number> = {
   PASSABLE: 0,
@@ -184,10 +188,10 @@ function getAidStatusBadge(status: AidStatus): { label: string; classes: string 
 function TrendBadge({ trend }: { trend: CorridorTrend }) {
   if (trend === "RISING") {
     return (
-      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 text-[11px] font-bold">
-        <span className="relative flex h-2 w-2">
+      <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-red-100 text-red-700 border border-red-200 text-[10px] font-bold shrink-0">
+        <span className="relative flex h-1.5 w-1.5">
           <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-500 opacity-75" />
-          <span className="relative inline-flex rounded-full h-2 w-2 bg-red-600" />
+          <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-red-600" />
         </span>
         ↑ RISING
       </span>
@@ -195,13 +199,13 @@ function TrendBadge({ trend }: { trend: CorridorTrend }) {
   }
   if (trend === "RECEDING") {
     return (
-      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700 border border-emerald-200 text-[10px] font-bold shrink-0">
         ↓ RECEDING
       </span>
     );
   }
   return (
-    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[11px] font-bold">
+    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 border border-slate-200 text-[10px] font-bold shrink-0">
       → STABLE
     </span>
   );
@@ -223,7 +227,7 @@ function PassabilityPill({
     : "bg-emerald-50 text-emerald-700 border-emerald-200";
   return (
     <span
-      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[11px] font-semibold ${classes}`}
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md border text-[10px] font-semibold ${classes}`}
     >
       <span className="text-slate-500 font-medium">{label}:</span>
       <span>{value.replace("_", " ")}</span>
@@ -231,16 +235,22 @@ function PassabilityPill({
   );
 }
 
+const QUEUE_FILTER_TABS: ReadonlyArray<{ id: QueueFilter; label: string }> = [
+  { id: "ALL", label: "All" },
+  { id: "URGENT_SOS", label: "Urgent / SOS" },
+  { id: "RISING", label: "Rising" },
+  { id: "DISPATCHED", label: "Dispatched" },
+  { id: "RESOLVED", label: "Resolved" },
+];
+
 export function CouncilOpsDashboard() {
   const { reports, threads, messages, traces, storageMode, loading, refresh } =
     useFloodlyRealtime();
 
+  const [activeMode, setActiveMode] = useState<OpsViewMode>("SPLIT");
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [selectedCorridorId, setSelectedCorridorId] = useState<string | null>(null);
   const [queueFilter, setQueueFilter] = useState<QueueFilter>("ALL");
-
-  const [xrayOpen, setXrayOpen] = useState<boolean>(false);
-  const [xrayPinned, setXrayPinned] = useState<boolean>(false);
 
   const [confirmReset, setConfirmReset] = useState<boolean>(false);
   const [resetting, setResetting] = useState<boolean>(false);
@@ -458,9 +468,7 @@ export function CouncilOpsDashboard() {
       setConfirmReset(false);
       await refresh();
     } catch (err) {
-      setActionError(
-        err instanceof Error ? err.message : "Reset failed"
-      );
+      setActionError(err instanceof Error ? err.message : "Reset failed");
     } finally {
       setResetting(false);
     }
@@ -487,362 +495,984 @@ export function CouncilOpsDashboard() {
     }
   }
 
-  return (
-    <div className="min-h-screen bg-slate-100 text-slate-900 flex">
-      {/* Main Command Center Area */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Command Header */}
-        <header className="sticky top-0 z-30 bg-slate-950 text-white border-b border-slate-800 shadow-md">
-          <div className="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-            {/* Brand & Live Status */}
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow-lg shadow-sky-950/60 shrink-0">
-                <Radio className="w-5 h-5 text-white" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-white truncate">
-                    Floodly Council Command
-                  </h1>
-                  <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
-                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                    Live EOC
-                  </span>
-                </div>
-                <p className="text-[11px] text-slate-400 truncate">
-                  Exact-GPS Municipal Flood Triage · Street Corridors · AI Safety Telemetry
-                </p>
-              </div>
-            </div>
+  function handleLocatePin(reportId: string) {
+    setSelectedReportId(reportId);
+    if (activeMode === "QUEUE") {
+      setActiveMode("MAP");
+    } else if (
+      activeMode === "SPLIT" &&
+      typeof window !== "undefined" &&
+      window.innerWidth < 1280
+    ) {
+      setActiveMode("MAP");
+    }
+  }
 
-            {/* Right Controls */}
-            <div className="flex items-center flex-wrap gap-2">
-              {/* Storage Sync Badge */}
-              <div
-                className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-[11px] font-semibold ${
-                  storageMode === "FIRESTORE"
-                    ? "bg-emerald-500/10 border-emerald-500/35 text-emerald-300"
-                    : "bg-sky-500/10 border-sky-500/35 text-sky-300"
-                }`}
-              >
-                {storageMode === "FIRESTORE" ? (
-                  <Database className="w-3.5 h-3.5" />
-                ) : (
-                  <Wifi className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {storageMode === "FIRESTORE"
-                    ? "Cloud Firestore Live"
-                    : "Local Real-Time Sync"}
-                </span>
-              </div>
+  function renderIncidentCard(report: FloodReport, compact: boolean) {
+    const isSelected = selectedReportId === report.id;
+    const statusBadge = getAidStatusBadge(report.aidRequest.status);
+    const isBriefExpanded = Boolean(expandedBriefs[report.id]);
+    const isBusy = busyReportId === report.id;
+    const isResolved = report.aidRequest.status === "RESOLVED";
+    const isDispatched = report.aidRequest.status === "DISPATCHED";
 
-              {/* Presenter Split-View Link */}
-              <Link
-                href="/stage"
-                target="_top"
-                className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-xs font-semibold transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
-                <span>Presenter Split-View</span>
-              </Link>
+    const linkedThreads = threads.filter((t) => t.reportId === report.id);
+    const linkedMessagesCount = messages.filter(
+      (m) => m.reportId === report.id
+    ).length;
 
-              {/* Gemini Agent & Decisions X-Ray Toggle */}
-              <button
-                type="button"
-                onClick={() => setXrayOpen((prev) => !prev)}
-                className={`inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border text-xs font-bold transition-all ${
-                  xrayOpen
-                    ? "bg-gradient-to-r from-fuchsia-600 to-sky-600 border-fuchsia-400/50 text-white shadow-lg shadow-fuchsia-950/40"
-                    : "bg-slate-900 hover:bg-slate-800 border-fuchsia-500/45 text-fuchsia-200"
-                }`}
-              >
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Gemini X-Ray</span>
-                <span className="px-1.5 py-0.2 rounded-full bg-black/35 text-[10px] font-mono font-bold tabular-nums">
-                  {traces.length}
-                </span>
-              </button>
+    const isHighPriority =
+      !isResolved &&
+      (report.aidRequest.categories.includes("MEDICAL") ||
+        report.aidRequest.categories.includes("EVACUATION") ||
+        report.visionAssessment.passability.boatOnly ||
+        report.voiceSos?.urgency === "CRITICAL");
 
-              {/* Discreet Reset Demo Map (1-click confirmation) */}
-              {!confirmReset ? (
-                <button
-                  type="button"
-                  onClick={() => setConfirmReset(true)}
-                  className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 text-[11px] font-medium transition-colors"
-                  title="Clear all reports, chats, and traces for a fresh demo retake"
-                >
-                  <RotateCcw className="w-3 h-3" />
-                  <span className="hidden sm:inline">Reset Demo Map</span>
-                </button>
-              ) : (
-                <div className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-red-950/90 border border-red-500/60">
-                  <span className="text-[11px] font-semibold text-red-200">
-                    Clear all?
-                  </span>
-                  <button
-                    type="button"
-                    disabled={resetting}
-                    onClick={() => void handleResetDemo()}
-                    className="px-2 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-[11px] font-bold disabled:opacity-60"
-                  >
-                    {resetting ? "Resetting..." : "Confirm"}
-                  </button>
-                  <button
-                    type="button"
-                    disabled={resetting}
-                    onClick={() => setConfirmReset(false)}
-                    className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[11px]"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-
-        {/* Main Content Container */}
-        <main className="flex-1 max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-5 space-y-5">
-          {actionError && (
-            <div className="rounded-xl bg-red-50 border border-red-200 px-4 py-2.5 text-xs text-red-800 flex items-center justify-between gap-2">
-              <span className="font-medium">{actionError}</span>
-              <button
-                type="button"
-                onClick={() => setActionError(null)}
-                className="text-red-600 font-bold hover:underline"
-              >
-                Dismiss
-              </button>
-            </div>
-          )}
-
-          {/* KPI Strip */}
-          <section className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            {/* Active Street Reports */}
-            <div className="rounded-2xl bg-white border border-slate-200/90 shadow-sm p-4 flex items-start justify-between gap-3">
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Active Street Reports
-                </p>
-                <p className="text-2xl sm:text-3xl font-extrabold text-slate-900 mt-1 tabular-nums">
-                  {kpis.activeReports}
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {kpis.totalReports} total across {corridors.length} corridor
-                  {corridors.length === 1 ? "" : "s"}
-                </p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-sky-50 border border-sky-100 flex items-center justify-center shrink-0">
-                <Waves className="w-5 h-5 text-sky-600" />
-              </div>
-            </div>
-
-            {/* Rising Corridors */}
-            <div
-              className={`rounded-2xl bg-white border shadow-sm p-4 flex items-start justify-between gap-3 ${
-                kpis.risingCorridors > 0
-                  ? "border-red-300 ring-1 ring-red-100"
-                  : "border-slate-200/90"
-              }`}
+    return (
+      <article
+        key={report.id}
+        onClick={() => setSelectedReportId(report.id)}
+        className={`rounded-2xl bg-white border shadow-sm overflow-hidden transition-all ${
+          isSelected
+            ? "border-blue-600 ring-2 ring-blue-500/20"
+            : isHighPriority
+            ? "border-red-300"
+            : isResolved
+            ? "border-slate-200 opacity-80"
+            : "border-slate-200 hover:border-slate-300"
+        }`}
+      >
+        {/* Top Priority Header Strip */}
+        <div
+          className={`px-3.5 py-2 border-b flex flex-wrap items-center justify-between gap-2 ${
+            isHighPriority
+              ? "bg-red-50/80 border-red-200"
+              : isResolved
+              ? "bg-slate-50 border-slate-200"
+              : "bg-slate-50/80 border-slate-100"
+          }`}
+        >
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span
+              className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wide ${statusBadge.classes}`}
             >
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Rising Corridors
-                </p>
-                <div className="flex items-center gap-2 mt-1">
-                  <p
-                    className={`text-2xl sm:text-3xl font-extrabold tabular-nums ${
-                      kpis.risingCorridors > 0 ? "text-red-600" : "text-slate-900"
-                    }`}
+              {statusBadge.label}
+            </span>
+            <TrendBadge trend={report.corridorTrend} />
+            {report.visionAssessment.passability.boatOnly && (
+              <span className="px-1.5 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-extrabold">
+                BOAT ONLY
+              </span>
+            )}
+            {report.aidRequest.categories.map((cat) => {
+              const style = getCategoryStyle(cat);
+              return (
+                <span
+                  key={cat}
+                  className={`px-1.5 py-0.5 rounded-md border text-[10px] font-extrabold ${style.classes}`}
+                >
+                  {style.label}
+                </span>
+              );
+            })}
+          </div>
+
+          <div className="flex items-center gap-2 text-[10px] text-slate-500">
+            <span className="inline-flex items-center gap-1 font-mono">
+              <Clock className="w-3 h-3" />
+              {formatRelativeTime(report.createdAt)} ({formatClockTime(report.createdAt)})
+            </span>
+          </div>
+        </div>
+
+        {/* Main Card Body */}
+        <div
+          className={
+            compact
+              ? "p-3 space-y-2.5"
+              : "p-3.5 sm:p-4 grid grid-cols-1 xl:grid-cols-12 gap-4"
+          }
+        >
+          {/* Column 1: Photo + Exact GPS + Depth */}
+          <div className={compact ? "space-y-2" : "xl:col-span-4 space-y-2.5"}>
+            <div className={compact ? "flex gap-2.5 items-stretch" : "space-y-2.5"}>
+              <div
+                className={`relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 shrink-0 ${
+                  compact ? "w-28 h-24 sm:w-32 sm:h-24" : "w-full aspect-[16/10]"
+                }`}
+              >
+                {report.imageDataUrl ? (
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setLightboxImage({
+                        src: report.imageDataUrl,
+                        title: `${report.publicLocation.streetName} (${report.visionAssessment.minDepthCm}–${report.visionAssessment.maxDepthCm} cm)`,
+                      });
+                    }}
+                    className="w-full h-full block group"
                   >
-                    {kpis.risingCorridors}
-                  </p>
-                  {kpis.risingCorridors > 0 && (
-                    <span className="px-1.5 py-0.5 rounded bg-red-100 text-red-700 text-[10px] font-bold animate-pulse">
-                      ↑ SURGE
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={report.imageDataUrl}
+                      alt={`Flood photo at ${report.publicLocation.streetName}`}
+                      className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform"
+                    />
+                  </button>
+                ) : (
+                  <div className="w-full h-full flex items-center justify-center text-[11px] text-slate-400">
+                    No photo
+                  </div>
+                )}
+
+                {/* Depth Overlay Pill */}
+                <div className="absolute bottom-1.5 left-1.5 right-1.5 flex items-center justify-between gap-1 pointer-events-none">
+                  <span className="px-2 py-0.5 rounded-md bg-slate-950/85 backdrop-blur text-white text-[10px] font-extrabold shadow truncate">
+                    {report.visionAssessment.minDepthCm}–
+                    {report.visionAssessment.maxDepthCm} cm
+                    {!compact && ` · ${report.visionAssessment.severityLabel}`}
+                  </span>
+                  {!compact && (
+                    <span className="px-1.5 py-0.5 rounded-md bg-slate-950/80 text-sky-300 text-[10px] font-mono font-bold shrink-0">
+                      {Math.round(report.visionAssessment.confidence * 100)}%
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  Depth trend increasing ≥6cm
-                </p>
               </div>
-              <div
-                className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
-                  kpis.risingCorridors > 0
-                    ? "bg-red-50 border-red-200"
-                    : "bg-slate-50 border-slate-200"
-                }`}
-              >
-                <Activity
-                  className={`w-5 h-5 ${
-                    kpis.risingCorridors > 0 ? "text-red-600" : "text-slate-500"
-                  }`}
-                />
-              </div>
+
+              {compact && (
+                <div className="flex-1 min-w-0 flex flex-col justify-between gap-1.5">
+                  <div className="min-w-0">
+                    <div className="flex items-center justify-between gap-1.5">
+                      <h3 className="text-sm font-extrabold text-slate-900 truncate">
+                        {report.publicLocation.streetName}
+                      </h3>
+                      <span className="text-[10px] font-mono font-bold text-sky-700 bg-sky-50 border border-sky-200 px-1.5 py-0.5 rounded shrink-0">
+                        {Math.round(report.visionAssessment.confidence * 100)}%
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 truncate">
+                      {report.publicLocation.neighborhood}
+                      {report.publicLocation.city
+                        ? `, ${report.publicLocation.city}`
+                        : ""}{" "}
+                      · {report.reporterName}
+                    </p>
+                  </div>
+
+                  {/* Compact Exact GPS bar */}
+                  <div className="rounded-lg bg-slate-50 border border-slate-200 px-2 py-1 flex items-center justify-between gap-1.5">
+                    <span className="inline-flex items-center gap-1 text-[10px] font-mono font-bold text-slate-800 truncate tabular-nums">
+                      <MapPin className="w-3 h-3 text-blue-600 shrink-0" />
+                      {report.preciseLocation.lat.toFixed(4)},{" "}
+                      {report.preciseLocation.lng.toFixed(4)}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleLocatePin(report.id);
+                      }}
+                      className="shrink-0 px-2 py-0.5 rounded bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-[10px] font-bold text-blue-700 transition-colors"
+                    >
+                      Locate Pin
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Open SOS Requests */}
-            <div
-              className={`rounded-2xl bg-white border shadow-sm p-4 flex items-start justify-between gap-3 ${
-                kpis.openSosRequests > 0
-                  ? "border-amber-300 ring-1 ring-amber-100"
-                  : "border-slate-200/90"
-              }`}
-            >
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Open SOS Requests
-                </p>
-                <p
-                  className={`text-2xl sm:text-3xl font-extrabold mt-1 tabular-nums ${
-                    kpis.openSosRequests > 0 ? "text-amber-600" : "text-slate-900"
-                  }`}
+            {/* Full Exact GPS card in non-compact mode */}
+            {!compact && (
+              <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-blue-700">
+                    <MapPin className="w-3 h-3" />
+                    Exact GPS Coordinates
+                  </div>
+                  <p className="text-xs font-mono font-bold text-slate-900 mt-0.5 tabular-nums">
+                    {report.preciseLocation.lat.toFixed(5)},{" "}
+                    {report.preciseLocation.lng.toFixed(5)}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleLocatePin(report.id);
+                  }}
+                  className="shrink-0 px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-[11px] font-bold text-blue-700 transition-colors"
                 >
-                  {kpis.openSosRequests}
-                </p>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {threads.length} active neighbour aid chat
-                  {threads.length === 1 ? "" : "s"}
+                  Locate Pin
+                </button>
+              </div>
+            )}
+
+            {/* Reporter Danger Warning if triggered */}
+            {report.safetyDecision.reporterDangerWarning && (
+              <div className="rounded-xl bg-amber-50 border border-amber-300 p-2 flex items-start gap-2">
+                <AlertTriangle className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                <p className="text-[11px] text-amber-900 leading-snug font-medium">
+                  {report.safetyDecision.reporterDangerWarning}
                 </p>
               </div>
-              <div
-                className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
-                  kpis.openSosRequests > 0
-                    ? "bg-amber-50 border-amber-200"
-                    : "bg-slate-50 border-slate-200"
-                }`}
-              >
-                <AlertTriangle
-                  className={`w-5 h-5 ${
-                    kpis.openSosRequests > 0 ? "text-amber-600" : "text-slate-500"
-                  }`}
-                />
+            )}
+          </div>
+
+          {/* Column 2: Street Context, Anchors, Voice SOS, Neighbour Match */}
+          <div className={compact ? "space-y-2" : "xl:col-span-5 space-y-2.5"}>
+            {!compact && (
+              <div>
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <h3 className="text-base font-extrabold text-slate-900">
+                    {report.publicLocation.streetName}
+                  </h3>
+                  {report.userAnchorOverride && (
+                    <span className="px-2 py-0.5 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-800 text-[10px] font-bold">
+                      Anchor Tap: {report.userAnchorOverride}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  {report.publicLocation.neighborhood}, {report.publicLocation.city},{" "}
+                  {report.publicLocation.country} · Corridor:{" "}
+                  <strong className="text-slate-700">{report.corridorName}</strong> (
+                  {report.corridorReportCount} report
+                  {report.corridorReportCount === 1 ? "" : "s"}) · Reporter:{" "}
+                  <strong className="text-slate-700">{report.reporterName}</strong>
+                </p>
               </div>
+            )}
+
+            {/* Passability Summary */}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <PassabilityPill
+                label="Walk"
+                value={report.visionAssessment.passability.pedestrian}
+              />
+              <PassabilityPill
+                label="Motorbike"
+                value={report.visionAssessment.passability.motorbike}
+              />
+              <PassabilityPill
+                label="Sedan"
+                value={report.visionAssessment.passability.sedan}
+              />
+              {compact && report.userAnchorOverride && (
+                <span className="px-1.5 py-0.5 rounded-md bg-cyan-50 border border-cyan-200 text-cyan-800 text-[10px] font-bold">
+                  Tap: {report.userAnchorOverride}
+                </span>
+              )}
             </div>
 
-            {/* Safety Gate Blocks */}
+            {/* Visual Anchors & Hazards */}
+            {(report.visionAssessment.anchorsDetected.length > 0 ||
+              report.visionAssessment.hazards.length > 0) && (
+              <div className="space-y-1">
+                {report.visionAssessment.anchorsDetected.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                      Anchors:
+                    </span>
+                    {report.visionAssessment.anchorsDetected.map((anchor, i) => (
+                      <span
+                        key={i}
+                        className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-medium"
+                      >
+                        {anchor}
+                      </span>
+                    ))}
+                  </div>
+                )}
+
+                {report.visionAssessment.hazards.length > 0 && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">
+                      Hazards:
+                    </span>
+                    {report.visionAssessment.hazards.map((h, i) => (
+                      <span
+                        key={i}
+                        className="px-1.5 py-0.5 rounded bg-red-50 border border-red-100 text-red-700 text-[10px] font-medium"
+                      >
+                        {h}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Multilingual Voice SOS Card */}
+            {report.voiceSos && (
+              <div className="rounded-xl bg-indigo-50/75 border border-indigo-200 p-2.5 space-y-1.5">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold text-indigo-950">
+                    <Languages className="w-3.5 h-3.5 text-indigo-600" />
+                    Voice SOS · {report.voiceSos.detectedLanguage}
+                  </span>
+                  <span
+                    className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
+                      report.voiceSos.urgency === "CRITICAL"
+                        ? "bg-red-600 text-white"
+                        : report.voiceSos.urgency === "HIGH"
+                        ? "bg-orange-500 text-white"
+                        : "bg-indigo-200 text-indigo-900"
+                    }`}
+                  >
+                    {report.voiceSos.urgency}
+                  </span>
+                </div>
+
+                <div className="space-y-1 text-[11px]">
+                  <div className="rounded-lg bg-white/90 border border-indigo-100 px-2 py-1">
+                    <span className="text-[9px] font-bold uppercase text-indigo-500 block">
+                      Original ({report.voiceSos.detectedLanguage})
+                    </span>
+                    <p className="text-slate-800 italic">
+                      &ldquo;{report.voiceSos.originalTranscript}&rdquo;
+                    </p>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-1">
+                    <div className="rounded-lg bg-white/90 border border-indigo-100 px-2 py-1">
+                      <span className="text-[9px] font-bold uppercase text-slate-500 block">
+                        English
+                      </span>
+                      <p className="text-slate-900 font-medium">
+                        {report.voiceSos.englishTranslation}
+                      </p>
+                    </div>
+                    <div className="rounded-lg bg-white/90 border border-indigo-100 px-2 py-1">
+                      <span className="text-[9px] font-bold uppercase text-slate-500 block">
+                        Local ({report.voiceSos.localLanguageName})
+                      </span>
+                      <p className="text-slate-900 font-medium">
+                        {report.voiceSos.localTranslation}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+
+                {report.voiceSos.ttsAudioDataUrl && (
+                  <div
+                    className="pt-0.5 flex items-center gap-2"
+                    onClick={(e) => e.stopPropagation()}
+                  >
+                    <Volume2 className="w-3.5 h-3.5 text-indigo-700 shrink-0" />
+                    <audio
+                      controls
+                      src={report.voiceSos.ttsAudioDataUrl}
+                      className="w-full h-7"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* Resident Notes & Neighbour Match Status */}
+            <div className="rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-2 space-y-1.5">
+              {report.aidRequest.notes && (
+                <p className="text-[11px] text-slate-700">
+                  <span className="font-bold text-slate-900">Resident Note:</span>{" "}
+                  {report.aidRequest.notes}
+                </p>
+              )}
+              <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px]">
+                <div className="flex items-center gap-1.5">
+                  <Users className="w-3.5 h-3.5 text-slate-500 shrink-0" />
+                  {report.aidRequest.matchedHelperName ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                      <CheckCircle2 className="w-3 h-3" />
+                      Matched: {report.aidRequest.matchedHelperName}
+                    </span>
+                  ) : report.aidRequest.needed ? (
+                    <span className="text-amber-700 font-semibold text-[11px]">
+                      No neighbour helper matched yet
+                    </span>
+                  ) : (
+                    <span className="text-slate-500 text-[11px]">
+                      Advisory flood report (no SOS)
+                    </span>
+                  )}
+                </div>
+                {linkedThreads.length > 0 && (
+                  <span className="text-[10px] text-slate-500 font-mono">
+                    {linkedThreads.length} chat · {linkedMessagesCount} msg
+                    {linkedMessagesCount === 1 ? "" : "s"}
+                  </span>
+                )}
+              </div>
+              {report.aidRequest.councilDispatchedAt && (
+                <p className="text-[11px] text-blue-700 font-semibold flex items-center gap-1">
+                  <Truck className="w-3.5 h-3.5" />
+                  Rescue / Drain Team dispatched at{" "}
+                  {formatClockTime(report.aidRequest.councilDispatchedAt)}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {/* Column 3: Regional Civic Brief & 1-Click Council Actions */}
+          <div
+            className={
+              compact
+                ? "space-y-2 pt-2 border-t border-slate-100"
+                : "xl:col-span-3 flex flex-col justify-between gap-3 xl:border-l xl:border-slate-100 xl:pl-4"
+            }
+          >
+            {/* Regional Civic Brief */}
+            <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
+                    <FileText className="w-3 h-3" />
+                    Regional Brief · {report.regionalBrief.emergencyNumber}
+                  </div>
+                  <p className="text-[11px] font-bold text-slate-900 truncate">
+                    {report.regionalBrief.agencyName}
+                  </p>
+                  {!compact && (
+                    <p className="text-[11px] text-slate-600 flex items-center gap-1 mt-0.5">
+                      <PhoneCall className="w-3 h-3 text-slate-400" />
+                      {report.regionalBrief.civicChannelLabel}
+                    </p>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 shrink-0">
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setExpandedBriefs((prev) => ({
+                        ...prev,
+                        [report.id]: !isBriefExpanded,
+                      }));
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700 transition-colors"
+                  >
+                    {isBriefExpanded ? (
+                      <>
+                        Hide <ChevronUp className="w-3 h-3" />
+                      </>
+                    ) : (
+                      <>
+                        Brief <ChevronDown className="w-3 h-3" />
+                      </>
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleCopyBrief(
+                        report.id,
+                        report.regionalBrief.formattedBriefText
+                      );
+                    }}
+                    className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[10px] font-bold transition-colors"
+                  >
+                    {copiedBriefId === report.id ? (
+                      <>
+                        <Check className="w-3 h-3 text-emerald-400" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3 h-3" />
+                        Copy
+                      </>
+                    )}
+                  </button>
+                </div>
+              </div>
+
+              {isBriefExpanded && (
+                <pre className="p-2 rounded-lg bg-slate-950 text-slate-100 text-[10px] font-mono whitespace-pre-wrap break-words max-h-44 overflow-y-auto leading-relaxed">
+                  {report.regionalBrief.formattedBriefText}
+                </pre>
+              )}
+            </div>
+
+            {/* 1-Click Council Action Buttons */}
+            <div className={compact ? "grid grid-cols-2 gap-2" : "space-y-2"}>
+              <button
+                type="button"
+                disabled={isBusy || isDispatched || isResolved}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleUpdateStatus(report.id, "DISPATCHED");
+                }}
+                className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] font-extrabold shadow-sm transition-all ${
+                  isDispatched
+                    ? "bg-blue-100 text-blue-800 border border-blue-200 cursor-default"
+                    : isResolved
+                    ? "bg-slate-100 text-slate-400 cursor-not-allowed"
+                    : "bg-blue-600 hover:bg-blue-700 text-white active:scale-[0.99]"
+                }`}
+              >
+                <Truck className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {isBusy
+                    ? "Updating..."
+                    : isDispatched
+                    ? "Team Dispatched"
+                    : compact
+                    ? "Dispatch Team"
+                    : "Dispatch Rescue / Drain Team"}
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={isBusy || isResolved}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleUpdateStatus(report.id, "RESOLVED");
+                }}
+                className={`w-full inline-flex items-center justify-center gap-1.5 px-2.5 py-2 rounded-xl text-[11px] font-bold border transition-all ${
+                  isResolved
+                    ? "bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default"
+                    : "bg-white hover:bg-emerald-50 text-slate-800 hover:text-emerald-800 border-slate-300 hover:border-emerald-300"
+                }`}
+              >
+                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                <span className="truncate">
+                  {isResolved ? "Marked Resolved" : "Mark Resolved"}
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
+  function renderQueueEmptyState() {
+    return (
+      <div className="rounded-2xl bg-white border border-dashed border-slate-300 p-8 text-center space-y-2">
+        <ShieldCheck className="w-7 h-7 text-emerald-500 mx-auto" />
+        <p className="text-sm font-bold text-slate-800">
+          {reports.length === 0
+            ? "Command Queue Clear — Waiting for Resident Reports"
+            : "No incidents match the selected filter"}
+        </p>
+        <p className="text-xs text-slate-500 max-w-md mx-auto">
+          {reports.length === 0
+            ? "Submit a street flood photo or Voice SOS from the Resident portal (/) to see real-time corridor aggregation, exact GPS pins, and Gemini telemetry appear here."
+            : "Clear the corridor or status filter above to inspect all active incidents."}
+        </p>
+      </div>
+    );
+  }
+
+  function renderMapLegend() {
+    return (
+      <div className="px-3 py-1.5 bg-white border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-600 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-sky-600" />
+            Shallow (&lt;18cm)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-amber-500" />
+            Scooter (18–34cm)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-orange-600" />
+            Impassable (35–64cm)
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <span className="w-2 h-2 rounded-full bg-red-600" />
+            Boat Only (65cm+)
+          </span>
+        </div>
+        <span className="text-slate-400 font-mono">
+          {mapReports.length} pin{mapReports.length === 1 ? "" : "s"} plotted
+        </span>
+      </div>
+    );
+  }
+
+  return (
+    <div className="h-dvh w-full overflow-hidden flex flex-col bg-slate-100 text-slate-900">
+      {/* 1. Compact Top Command Bar + Inline KPI Strip (~56px on desktop) */}
+      <header className="shrink-0 z-30 bg-slate-950 text-white border-b border-slate-800 shadow-sm">
+        <div className="min-h-[56px] px-3 sm:px-4 py-1.5 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2">
+          {/* Brand + Live EOC */}
+          <div className="flex items-center gap-2 min-w-0 shrink-0">
+            <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-500 to-blue-700 flex items-center justify-center shadow shadow-sky-950/60 shrink-0">
+              <Radio className="w-4 h-4 text-white" />
+            </div>
+            <div className="flex items-center gap-2 min-w-0">
+              <h1 className="text-xs sm:text-sm font-extrabold tracking-tight text-white truncate">
+                Council Command
+              </h1>
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/35 text-emerald-300 text-[9px] font-bold uppercase tracking-wider shrink-0">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                Live EOC
+              </span>
+            </div>
+          </div>
+
+          {/* Inline KPI Pills Strip */}
+          <div className="order-3 xl:order-2 w-full xl:w-auto flex items-center gap-1.5 overflow-x-auto pb-0.5 xl:pb-0">
             <button
               type="button"
-              onClick={() => setXrayOpen(true)}
-              className="text-left rounded-2xl bg-white hover:bg-slate-50 border border-slate-200/90 shadow-sm p-4 flex items-start justify-between gap-3 transition-colors"
+              onClick={() => {
+                setQueueFilter("ALL");
+                setSelectedCorridorId(null);
+                setActiveMode("QUEUE");
+              }}
+              className="inline-flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-[11px] font-semibold text-slate-200 shrink-0 transition-colors"
+              title={`${kpis.activeReports} active / ${kpis.totalReports} total street reports`}
             >
-              <div>
-                <p className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Safety Gate Blocks
-                </p>
-                <p
-                  className={`text-2xl sm:text-3xl font-extrabold mt-1 tabular-nums ${
-                    kpis.safetyBlocks > 0 ? "text-fuchsia-700" : "text-slate-900"
-                  }`}
-                >
-                  {kpis.safetyBlocks}
-                </p>
-                <p className="text-[11px] text-fuchsia-700 font-medium mt-0.5">
-                  Click to inspect {traces.length} Gemini traces →
-                </p>
-              </div>
-              <div className="w-10 h-10 rounded-xl bg-fuchsia-50 border border-fuchsia-200 flex items-center justify-center shrink-0">
-                <ShieldAlert className="w-5 h-5 text-fuchsia-600" />
-              </div>
+              <Waves className="w-3 h-3 text-sky-400" />
+              <span className="text-slate-400">Reports</span>
+              <span className="font-mono font-extrabold text-white tabular-nums">
+                {kpis.activeReports}
+              </span>
             </button>
-          </section>
 
-          {/* Exact Google Map + Street Corridor Intelligence */}
-          <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-            {/* Exact-GPS Map Panel */}
-            <div className="lg:col-span-7 xl:col-span-8 rounded-2xl bg-white border border-slate-200 shadow-sm p-4 space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <h2 className="text-sm font-extrabold text-slate-900">
-                      Exact-GPS Municipal Flood Map
+            <button
+              type="button"
+              onClick={() => {
+                setQueueFilter("RISING");
+                setActiveMode("MAP");
+              }}
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-semibold shrink-0 transition-colors ${
+                kpis.risingCorridors > 0
+                  ? "bg-red-500/15 hover:bg-red-500/25 border-red-500/40 text-red-200"
+                  : "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300"
+              }`}
+              title="Corridors with rising water depth"
+            >
+              <Activity
+                className={`w-3 h-3 ${
+                  kpis.risingCorridors > 0 ? "text-red-400" : "text-slate-400"
+                }`}
+              />
+              <span>↑ Rising</span>
+              <span className="font-mono font-extrabold tabular-nums">
+                {kpis.risingCorridors}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setQueueFilter("URGENT_SOS");
+                setActiveMode("QUEUE");
+              }}
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-semibold shrink-0 transition-colors ${
+                kpis.openSosRequests > 0
+                  ? "bg-amber-500/15 hover:bg-amber-500/25 border-amber-500/40 text-amber-200"
+                  : "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300"
+              }`}
+              title={`${kpis.openSosRequests} open SOS · ${threads.length} neighbour aid chats`}
+            >
+              <AlertTriangle
+                className={`w-3 h-3 ${
+                  kpis.openSosRequests > 0 ? "text-amber-400" : "text-slate-400"
+                }`}
+              />
+              <span>Open SOS</span>
+              <span className="font-mono font-extrabold tabular-nums">
+                {kpis.openSosRequests}
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveMode("XRAY")}
+              className={`inline-flex items-center gap-1.5 px-2 py-1 rounded-lg border text-[11px] font-semibold shrink-0 transition-colors ${
+                kpis.safetyBlocks > 0
+                  ? "bg-fuchsia-500/20 hover:bg-fuchsia-500/30 border-fuchsia-400/45 text-fuchsia-200"
+                  : "bg-slate-900 hover:bg-slate-800 border-slate-800 text-slate-300"
+              }`}
+              title="Blocked by Safety Gate — click to inspect Gemini X-Ray traces"
+            >
+              <ShieldAlert className="w-3 h-3 text-fuchsia-400" />
+              <span className="hidden sm:inline">Blocked by Safety Gate</span>
+              <span className="sm:hidden">Safety Gate</span>
+              <span className="font-mono font-extrabold tabular-nums">
+                {kpis.safetyBlocks}
+              </span>
+            </button>
+          </div>
+
+          {/* Right Utility Controls */}
+          <div className="order-2 xl:order-3 flex items-center gap-1.5 shrink-0">
+            {/* Storage Mode Badge */}
+            <div
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-lg border text-[10px] font-bold ${
+                storageMode === "FIRESTORE"
+                  ? "bg-emerald-500/10 border-emerald-500/35 text-emerald-300"
+                  : "bg-sky-500/10 border-sky-500/35 text-sky-300"
+              }`}
+              title={
+                storageMode === "FIRESTORE"
+                  ? "Cloud Firestore Live Sync"
+                  : "Local Real-Time Sync"
+              }
+            >
+              {storageMode === "FIRESTORE" ? (
+                <Database className="w-3 h-3" />
+              ) : (
+                <Wifi className="w-3 h-3" />
+              )}
+              <span>{storageMode === "FIRESTORE" ? "Firestore" : "Live Sync"}</span>
+            </div>
+
+            {/* Stage Studio Link */}
+            <Link
+              href="/stage"
+              target="_top"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold transition-colors"
+              title="Open 3-screen Presenter Stage Studio"
+            >
+              <ExternalLink className="w-3 h-3 text-sky-400" />
+              <span>/stage</span>
+            </Link>
+
+            {/* Confirmed Reset Map Button */}
+            {!confirmReset ? (
+              <button
+                type="button"
+                onClick={() => setConfirmReset(true)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-400 hover:text-slate-200 text-[11px] font-medium transition-colors"
+                title="Clear all reports, chats, and traces for a fresh demo retake"
+              >
+                <RotateCcw className="w-3 h-3" />
+                <span className="hidden sm:inline">Reset Map</span>
+              </button>
+            ) : (
+              <div className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-lg bg-red-950/90 border border-red-500/60">
+                <span className="text-[10px] font-semibold text-red-200 px-0.5">
+                  Clear all?
+                </span>
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => void handleResetDemo()}
+                  className="px-1.5 py-0.5 rounded bg-red-600 hover:bg-red-500 text-white text-[10px] font-bold disabled:opacity-60"
+                >
+                  {resetting ? "..." : "Confirm"}
+                </button>
+                <button
+                  type="button"
+                  disabled={resetting}
+                  onClick={() => setConfirmReset(false)}
+                  className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 text-slate-300 text-[10px]"
+                >
+                  Cancel
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </header>
+
+      {/* Optional Slim Error Banner */}
+      {actionError && (
+        <div className="shrink-0 bg-red-50 border-b border-red-200 px-4 py-1.5 text-xs text-red-800 flex items-center justify-between gap-2">
+          <span className="font-medium truncate">{actionError}</span>
+          <button
+            type="button"
+            onClick={() => setActionError(null)}
+            className="text-red-700 font-bold hover:underline shrink-0"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {/* 2. Viewport-Locked Workspace (flex-1 min-h-0 overflow-hidden) */}
+      <main className="flex-1 min-h-0 overflow-hidden flex flex-col">
+        {/* VIEW 1: Command Split (Default on Desktop xl:grid-cols-12; focused Triage Queue on narrow/mobile) */}
+        {activeMode === "SPLIT" && (
+          <div className="flex-1 min-h-0 overflow-hidden grid grid-cols-1 xl:grid-cols-12">
+            {/* Left Pane: Full-height Exact-GPS Map (xl+ desktop split) */}
+            <section className="hidden xl:flex xl:col-span-7 flex-col min-h-0 overflow-hidden border-r border-slate-200 bg-white">
+              <div className="px-3.5 py-2 border-b border-slate-200 flex items-center justify-between gap-2 shrink-0 bg-slate-50/70">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-xs font-extrabold text-slate-900 truncate">
+                    Exact-GPS Municipal Flood Map
+                  </h2>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-bold shrink-0">
+                    <Navigation className="w-2.5 h-2.5" />
+                    Council Precision GPS
+                  </span>
+                </div>
+
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {selectedCorridorId && (
+                    <button
+                      type="button"
+                      onClick={() => setSelectedCorridorId(null)}
+                      className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-semibold hover:bg-slate-700"
+                    >
+                      Corridor Filter · Clear ×
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => setActiveMode("MAP")}
+                    className="px-2 py-0.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[10px] font-bold text-slate-700"
+                  >
+                    Corridors ({corridors.length})
+                  </button>
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 p-2 bg-slate-100/70">
+                <FloodGoogleMap
+                  reports={mapReports}
+                  usePreciseCoordinates={true}
+                  selectedReportId={selectedReportId}
+                  onSelectReport={(r) => setSelectedReportId(r.id)}
+                  heightClassName="h-full"
+                />
+              </div>
+
+              {renderMapLegend()}
+            </section>
+
+            {/* Right Pane (Full width on <xl narrow/mobile, 5 cols on xl+): Independently Scrollable Priority Triage Queue */}
+            <section className="col-span-1 xl:col-span-5 flex flex-col h-full min-h-0 overflow-hidden bg-slate-100">
+              <div className="shrink-0 px-3 py-2 bg-white border-b border-slate-200 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                      Priority Triage Queue
                     </h2>
-                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-bold">
-                      <Navigation className="w-2.5 h-2.5" />
-                      Council Precision GPS
+                    <span className="px-1.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-bold tabular-nums shrink-0">
+                      {prioritizedReports.length}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Unlike public maps (~75m fuzzed), Council Command displays exact reporter GPS coordinates for dispatch.
-                  </p>
+
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {selectedCorridorId && (
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCorridorId(null)}
+                        className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-semibold hover:bg-slate-700"
+                      >
+                        Clear Corridor ×
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setActiveMode("MAP")}
+                      className="xl:hidden inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 hover:bg-blue-100 border border-blue-200 text-blue-700 text-[10px] font-bold"
+                    >
+                      <MapIcon className="w-3 h-3" />
+                      <span>Open Map</span>
+                    </button>
+                  </div>
+                </div>
+
+                {/* Compact Queue Filter Strip */}
+                <div className="flex items-center gap-1 overflow-x-auto pb-0.5">
+                  {QUEUE_FILTER_TABS.map((tab) => (
+                    <button
+                      key={tab.id}
+                      type="button"
+                      onClick={() => setQueueFilter(tab.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold shrink-0 transition-colors ${
+                        queueFilter === tab.id
+                          ? "bg-slate-900 text-white"
+                          : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      }`}
+                    >
+                      {tab.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+                {prioritizedReports.length === 0
+                  ? renderQueueEmptyState()
+                  : prioritizedReports.map((report) =>
+                      renderIncidentCard(report, true)
+                    )}
+              </div>
+            </section>
+          </div>
+        )}
+
+        {/* VIEW 2: Live Map & Corridors */}
+        {activeMode === "MAP" && (
+          <div className="flex-1 min-h-0 overflow-hidden flex flex-col lg:grid lg:grid-cols-12 gap-2.5 p-2.5 sm:p-3">
+            {/* Full-height Exact-GPS Map */}
+            <section className="flex-1 min-h-0 lg:col-span-8 xl:col-span-9 flex flex-col rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden">
+              <div className="px-3.5 py-2 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                <div className="flex items-center gap-2 min-w-0">
+                  <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                    Exact-GPS Municipal Flood Map
+                  </h2>
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-bold shrink-0">
+                    <Navigation className="w-2.5 h-2.5" />
+                    Council Precision GPS
+                  </span>
                 </div>
 
                 {selectedCorridorId && (
                   <button
                     type="button"
                     onClick={() => setSelectedCorridorId(null)}
-                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-slate-900 text-white text-[11px] font-semibold hover:bg-slate-700"
+                    className="px-2.5 py-0.5 rounded-full bg-slate-900 text-white text-[10px] font-semibold hover:bg-slate-700"
                   >
                     Corridor Filter Active · Clear ×
                   </button>
                 )}
               </div>
 
-              <FloodGoogleMap
-                reports={mapReports}
-                usePreciseCoordinates={true}
-                selectedReportId={selectedReportId}
-                onSelectReport={(r) => setSelectedReportId(r.id)}
-                heightClassName="h-[440px]"
-              />
-
-              {/* Compact Depth Legend */}
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-600">
-                <div className="flex flex-wrap items-center gap-3">
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-sky-600" />
-                    Shallow (&lt;18cm)
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                    Scooter Risk (18–34cm)
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-orange-600" />
-                    Impassable (35–64cm)
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
-                    Critical / Boat Only (65cm+)
-                  </span>
-                </div>
-                <span className="text-slate-400 font-mono">
-                  {mapReports.length} pin{mapReports.length === 1 ? "" : "s"} plotted
-                </span>
+              <div className="flex-1 min-h-0 p-2 bg-slate-50">
+                <FloodGoogleMap
+                  reports={mapReports}
+                  usePreciseCoordinates={true}
+                  selectedReportId={selectedReportId}
+                  onSelectReport={(r) => setSelectedReportId(r.id)}
+                  heightClassName="h-full"
+                />
               </div>
-            </div>
 
-            {/* Street Corridor Intelligence Panel */}
-            <div className="lg:col-span-5 xl:col-span-4 rounded-2xl bg-white border border-slate-200 shadow-sm p-4 flex flex-col max-h-[545px]">
-              <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 shrink-0">
-                <div>
-                  <h2 className="text-sm font-extrabold text-slate-900">
-                    Street Corridor Intelligence
+              {renderMapLegend()}
+            </section>
+
+            {/* Compact Side (lg+) / Bottom Floating Strip (<lg) Street Corridor Trend Panel */}
+            <aside className="shrink-0 lg:col-span-4 xl:col-span-3 flex flex-col min-h-0 rounded-2xl bg-white border border-slate-200 shadow-sm overflow-hidden max-h-[190px] lg:max-h-none lg:h-full">
+              <div className="px-3.5 py-2 border-b border-slate-100 flex items-center justify-between gap-2 shrink-0">
+                <div className="min-w-0">
+                  <h2 className="text-xs sm:text-sm font-extrabold text-slate-900 truncate">
+                    Street Corridor Trends
                   </h2>
-                  <p className="text-xs text-slate-500">
-                    Grouped by street corridor · click to focus map
+                  <p className="text-[10px] text-slate-500 truncate">
+                    Tap corridor to focus map &amp; filter pins
                   </p>
                 </div>
-                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-xs font-bold tabular-nums">
+                <span className="px-2 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold tabular-nums shrink-0">
                   {corridors.length}
                 </span>
               </div>
 
-              <div className="flex-1 overflow-y-auto pt-3 space-y-2.5 pr-0.5">
+              <div className="flex-1 min-h-0 p-2.5 flex lg:flex-col gap-2 overflow-x-auto lg:overflow-x-hidden lg:overflow-y-auto">
                 {loading && corridors.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-slate-400">
+                  <div className="w-full py-6 text-center text-xs text-slate-400">
                     Connecting to live street telemetry...
                   </div>
                 ) : corridors.length === 0 ? (
-                  <div className="rounded-xl border border-dashed border-slate-200 bg-slate-50 p-6 text-center space-y-1.5">
-                    <Waves className="w-6 h-6 text-slate-400 mx-auto" />
+                  <div className="w-full rounded-xl border border-dashed border-slate-200 bg-slate-50 p-4 text-center space-y-1">
+                    <Waves className="w-5 h-5 text-slate-400 mx-auto" />
                     <p className="text-xs font-bold text-slate-700">
                       No active flooded corridors
                     </p>
-                    <p className="text-[11px] text-slate-500">
-                      Corridor clusters automatically appear and track rising/receding water levels as residents submit street photos.
+                    <p className="text-[10px] text-slate-500">
+                      Corridors auto-group and track ↑ RISING / → STABLE / ↓ RECEDING levels as reports arrive.
                     </p>
                   </div>
                 ) : (
@@ -853,12 +1483,12 @@ export function CouncilOpsDashboard() {
                         key={corridor.corridorId}
                         type="button"
                         onClick={() => handleSelectCorridor(corridor)}
-                        className={`w-full text-left rounded-xl border p-3 transition-all space-y-2 ${
+                        className={`min-w-[235px] lg:min-w-0 lg:w-full text-left rounded-xl border p-2.5 transition-all space-y-1.5 shrink-0 ${
                           isSelected
-                            ? "border-blue-600 bg-blue-50/60 ring-2 ring-blue-500/20"
+                            ? "border-blue-600 bg-blue-50/70 ring-2 ring-blue-500/20"
                             : corridor.trend === "RISING"
-                            ? "border-red-200 bg-red-50/30 hover:border-red-300"
-                            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50/70"
+                            ? "border-red-200 bg-red-50/35 hover:border-red-300"
+                            : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50"
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
@@ -866,7 +1496,7 @@ export function CouncilOpsDashboard() {
                             <p className="text-xs font-extrabold text-slate-900 truncate">
                               {corridor.corridorName}
                             </p>
-                            <p className="text-[11px] text-slate-500 truncate">
+                            <p className="text-[10px] text-slate-500 truncate">
                               {corridor.neighborhood}
                               {corridor.city ? ` · ${corridor.city}` : ""}
                             </p>
@@ -874,8 +1504,8 @@ export function CouncilOpsDashboard() {
                           <TrendBadge trend={corridor.trend} />
                         </div>
 
-                        <div className="flex items-center justify-between gap-2 text-xs">
-                          <div className="flex items-center gap-2">
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <div className="flex items-center gap-1.5">
                             <span className="font-extrabold text-slate-900 tabular-nums">
                               Peak {corridor.maxDepthCm} cm
                             </span>
@@ -892,7 +1522,7 @@ export function CouncilOpsDashboard() {
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-1.5">
+                        <div className="flex flex-wrap items-center gap-1">
                           <PassabilityPill
                             label="Motorbike"
                             value={corridor.worstMotorbike}
@@ -912,43 +1542,42 @@ export function CouncilOpsDashboard() {
                   })
                 )}
               </div>
-            </div>
-          </section>
+            </aside>
+          </div>
+        )}
 
-          {/* Priority Incident & Triage Queue */}
-          <section className="space-y-3.5">
-            <div className="flex flex-wrap items-center justify-between gap-3">
-              <div>
-                <h2 className="text-base font-extrabold text-slate-900 flex items-center gap-2">
-                  <span>Priority Incident &amp; Triage Queue</span>
-                  <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-xs font-bold tabular-nums">
-                    {prioritizedReports.length}
-                  </span>
+        {/* VIEW 3: Focused Full-Width Triage Queue */}
+        {activeMode === "QUEUE" && (
+          <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+            <div className="shrink-0 px-3 sm:px-5 py-2.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <h2 className="text-sm sm:text-base font-extrabold text-slate-900 truncate">
+                  Priority Incident &amp; Triage Queue
                 </h2>
-                <p className="text-xs text-slate-500">
-                  Auto-ranked by life-safety priority: Medical &amp; Evacuation SOS → Boat-Only → Rising Corridors → Depth
-                </p>
+                <span className="px-2 py-0.5 rounded-full bg-slate-900 text-white text-xs font-bold tabular-nums shrink-0">
+                  {prioritizedReports.length}
+                </span>
+                {selectedCorridorId && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCorridorId(null)}
+                    className="px-2 py-0.5 rounded-full bg-blue-600 text-white text-[10px] font-bold hover:bg-blue-700 shrink-0"
+                  >
+                    Corridor Filter · Clear ×
+                  </button>
+                )}
               </div>
 
-              {/* Filter Tabs */}
-              <div className="flex flex-wrap items-center gap-1.5 bg-white p-1 rounded-xl border border-slate-200 shadow-sm">
-                {(
-                  [
-                    { id: "ALL", label: "All" },
-                    { id: "URGENT_SOS", label: "Urgent / SOS" },
-                    { id: "RISING", label: "Rising" },
-                    { id: "DISPATCHED", label: "Dispatched" },
-                    { id: "RESOLVED", label: "Resolved" },
-                  ] as const
-                ).map((tab) => (
+              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl border border-slate-200 overflow-x-auto">
+                {QUEUE_FILTER_TABS.map((tab) => (
                   <button
                     key={tab.id}
                     type="button"
                     onClick={() => setQueueFilter(tab.id)}
-                    className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold shrink-0 transition-colors ${
                       queueFilter === tab.id
-                        ? "bg-slate-900 text-white"
-                        : "text-slate-600 hover:bg-slate-100"
+                        ? "bg-slate-900 text-white shadow-sm"
+                        : "text-slate-600 hover:bg-white/70"
                     }`}
                   >
                     {tab.label}
@@ -957,520 +1586,157 @@ export function CouncilOpsDashboard() {
               </div>
             </div>
 
-            {prioritizedReports.length === 0 ? (
-              <div className="rounded-2xl bg-white border border-dashed border-slate-300 p-10 text-center space-y-2">
-                <ShieldCheck className="w-8 h-8 text-emerald-500 mx-auto" />
-                <p className="text-sm font-bold text-slate-800">
-                  {reports.length === 0
-                    ? "Command Queue Clear — Waiting for Resident Reports"
-                    : "No incidents match the selected filter"}
-                </p>
-                <p className="text-xs text-slate-500 max-w-md mx-auto">
-                  {reports.length === 0
-                    ? "Submit a street flood photo or Voice SOS from the Resident portal (/) to see real-time corridor aggregation, exact GPS coordinates, and Gemini Decisions telemetry appear here."
-                    : "Clear the corridor or status filter above to inspect all active incidents."}
-                </p>
+            <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4">
+              <div className="max-w-[1520px] mx-auto space-y-3.5">
+                {prioritizedReports.length === 0
+                  ? renderQueueEmptyState()
+                  : prioritizedReports.map((report) =>
+                      renderIncidentCard(report, false)
+                    )}
               </div>
-            ) : (
-              <div className="space-y-4">
-                {prioritizedReports.map((report) => {
-                  const isSelected = selectedReportId === report.id;
-                  const statusBadge = getAidStatusBadge(report.aidRequest.status);
-                  const isBriefExpanded = Boolean(expandedBriefs[report.id]);
-                  const isBusy = busyReportId === report.id;
-                  const isResolved = report.aidRequest.status === "RESOLVED";
-                  const isDispatched = report.aidRequest.status === "DISPATCHED";
+            </div>
+          </div>
+        )}
 
-                  const linkedThreads = threads.filter(
-                    (t) => t.reportId === report.id
-                  );
-                  const linkedMessagesCount = messages.filter(
-                    (m) => m.reportId === report.id
-                  ).length;
+        {/* VIEW 4: Full-Height Inline Gemini Agent & Decisions X-Ray */}
+        {activeMode === "XRAY" && (
+          <div className="flex-1 min-h-0 overflow-hidden">
+            <AgentXRayDrawer
+              mode="inline"
+              open={true}
+              traces={traces}
+              selectedReportId={selectedReportId}
+              onClose={() => setActiveMode("SPLIT")}
+            />
+          </div>
+        )}
+      </main>
 
-                  const isHighPriority =
-                    !isResolved &&
-                    (report.aidRequest.categories.includes("MEDICAL") ||
-                      report.aidRequest.categories.includes("EVACUATION") ||
-                      report.visionAssessment.passability.boatOnly ||
-                      report.voiceSos?.urgency === "CRITICAL");
+      {/* 3. Sticky Bottom Command Shortcut Bar (h-14 shrink-0) */}
+      <nav
+        aria-label="Council Command Views"
+        className="h-14 shrink-0 bg-slate-950 border-t border-slate-800 px-2 sm:px-4 z-30"
+      >
+        <div className="h-full max-w-5xl mx-auto grid grid-cols-4 gap-1 sm:gap-2 items-center">
+          {/* Tab 1: Command Split */}
+          <button
+            type="button"
+            onClick={() => setActiveMode("SPLIT")}
+            className={`h-11 rounded-xl px-1.5 sm:px-3 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 transition-all border ${
+              activeMode === "SPLIT"
+                ? "bg-sky-500/20 text-sky-200 border-sky-400/45 shadow-inner"
+                : "bg-transparent text-slate-400 border-transparent hover:text-slate-100 hover:bg-slate-900"
+            }`}
+          >
+            <Columns2 className="w-4 h-4 shrink-0" />
+            <span className="text-[10px] sm:text-xs font-bold truncate">
+              Command Split
+            </span>
+          </button>
 
-                  return (
-                    <article
-                      key={report.id}
-                      onClick={() => setSelectedReportId(report.id)}
-                      className={`rounded-2xl bg-white border shadow-sm overflow-hidden transition-all ${
-                        isSelected
-                          ? "border-blue-600 ring-2 ring-blue-500/20"
-                          : isHighPriority
-                          ? "border-red-300"
-                          : isResolved
-                          ? "border-slate-200 opacity-80"
-                          : "border-slate-200 hover:border-slate-300"
-                      }`}
-                    >
-                      {/* Top Priority Header Strip */}
-                      <div
-                        className={`px-4 py-2.5 border-b flex flex-wrap items-center justify-between gap-2 ${
-                          isHighPriority
-                            ? "bg-red-50/80 border-red-200"
-                            : isResolved
-                            ? "bg-slate-50 border-slate-200"
-                            : "bg-slate-50/80 border-slate-100"
-                        }`}
-                      >
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold tracking-wide ${statusBadge.classes}`}
-                          >
-                            {statusBadge.label}
-                          </span>
-                          <TrendBadge trend={report.corridorTrend} />
-                          {report.visionAssessment.passability.boatOnly && (
-                            <span className="px-2 py-0.5 rounded-md bg-red-600 text-white text-[10px] font-extrabold">
-                              BOAT ONLY
-                            </span>
-                          )}
-                          {report.aidRequest.categories.map((cat) => {
-                            const style = getCategoryStyle(cat);
-                            return (
-                              <span
-                                key={cat}
-                                className={`px-2 py-0.5 rounded-md border text-[10px] font-extrabold ${style.classes}`}
-                              >
-                                {style.label}
-                              </span>
-                            );
-                          })}
-                        </div>
-
-                        <div className="flex items-center gap-3 text-[11px] text-slate-500">
-                          <span className="inline-flex items-center gap-1 font-mono">
-                            <Clock className="w-3 h-3" />
-                            {formatRelativeTime(report.createdAt)} (
-                            {formatClockTime(report.createdAt)})
-                          </span>
-                          <span className="font-mono text-slate-400 hidden sm:inline">
-                            {report.id}
-                          </span>
-                        </div>
-                      </div>
-
-                      {/* Main Card Body */}
-                      <div className="p-4 grid grid-cols-1 xl:grid-cols-12 gap-4">
-                        {/* Column 1: Photo + Exact GPS + Depth */}
-                        <div className="xl:col-span-4 space-y-3">
-                          <div className="relative rounded-xl overflow-hidden bg-slate-900 border border-slate-200 aspect-[16/10]">
-                            {report.imageDataUrl ? (
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setLightboxImage({
-                                    src: report.imageDataUrl,
-                                    title: `${report.publicLocation.streetName} (${report.visionAssessment.minDepthCm}–${report.visionAssessment.maxDepthCm} cm)`,
-                                  });
-                                }}
-                                className="w-full h-full block group"
-                              >
-                                {/* eslint-disable-next-line @next/next/no-img-element */}
-                                <img
-                                  src={report.imageDataUrl}
-                                  alt={`Flood photo at ${report.publicLocation.streetName}`}
-                                  className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform"
-                                />
-                              </button>
-                            ) : (
-                              <div className="w-full h-full flex items-center justify-center text-xs text-slate-400">
-                                No street photo
-                              </div>
-                            )}
-
-                            {/* Depth Overlay Pill */}
-                            <div className="absolute bottom-2 left-2 right-2 flex items-center justify-between gap-2 pointer-events-none">
-                              <span className="px-2.5 py-1 rounded-lg bg-slate-950/85 backdrop-blur text-white text-xs font-extrabold shadow">
-                                {report.visionAssessment.minDepthCm}–
-                                {report.visionAssessment.maxDepthCm} cm ·{" "}
-                                {report.visionAssessment.severityLabel}
-                              </span>
-                              <span className="px-2 py-1 rounded-lg bg-slate-950/80 text-sky-300 text-[10px] font-mono font-bold">
-                                {Math.round(report.visionAssessment.confidence * 100)}% conf
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Exact GPS Coordinates */}
-                          <div className="rounded-xl bg-slate-50 border border-slate-200 px-3 py-2 flex items-center justify-between gap-2">
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-blue-700">
-                                <MapPin className="w-3 h-3" />
-                                Exact GPS Coordinates
-                              </div>
-                              <p className="text-xs font-mono font-bold text-slate-900 mt-0.5 tabular-nums">
-                                {report.preciseLocation.lat.toFixed(5)},{" "}
-                                {report.preciseLocation.lng.toFixed(5)}
-                              </p>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                setSelectedReportId(report.id);
-                              }}
-                              className="shrink-0 px-2.5 py-1 rounded-lg bg-white hover:bg-blue-50 border border-slate-200 hover:border-blue-300 text-[11px] font-bold text-blue-700 transition-colors"
-                            >
-                              Locate Pin
-                            </button>
-                          </div>
-
-                          {/* Reporter Danger Warning if triggered */}
-                          {report.safetyDecision.reporterDangerWarning && (
-                            <div className="rounded-xl bg-amber-50 border border-amber-300 p-2.5 flex items-start gap-2">
-                              <AlertTriangle className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                              <p className="text-[11px] text-amber-900 leading-snug font-medium">
-                                {report.safetyDecision.reporterDangerWarning}
-                              </p>
-                            </div>
-                          )}
-                        </div>
-
-                        {/* Column 2: Street Context, Anchors, Voice SOS, Neighbour Match */}
-                        <div className="xl:col-span-5 space-y-3">
-                          <div>
-                            <div className="flex items-center justify-between gap-2 flex-wrap">
-                              <h3 className="text-base font-extrabold text-slate-900">
-                                {report.publicLocation.streetName}
-                              </h3>
-                              {report.userAnchorOverride && (
-                                <span className="px-2 py-0.5 rounded-full bg-cyan-50 border border-cyan-200 text-cyan-800 text-[10px] font-bold">
-                                  Anchor Tap: {report.userAnchorOverride}
-                                </span>
-                              )}
-                            </div>
-                            <p className="text-xs text-slate-500 mt-0.5">
-                              {report.publicLocation.neighborhood},{" "}
-                              {report.publicLocation.city},{" "}
-                              {report.publicLocation.country} · Corridor:{" "}
-                              <strong className="text-slate-700">
-                                {report.corridorName}
-                              </strong>{" "}
-                              ({report.corridorReportCount} report
-                              {report.corridorReportCount === 1 ? "" : "s"}) ·
-                              Reporter:{" "}
-                              <strong className="text-slate-700">
-                                {report.reporterName}
-                              </strong>
-                            </p>
-                          </div>
-
-                          {/* Passability Summary */}
-                          <div className="flex flex-wrap gap-1.5">
-                            <PassabilityPill
-                              label="Walk"
-                              value={report.visionAssessment.passability.pedestrian}
-                            />
-                            <PassabilityPill
-                              label="Motorbike"
-                              value={report.visionAssessment.passability.motorbike}
-                            />
-                            <PassabilityPill
-                              label="Sedan"
-                              value={report.visionAssessment.passability.sedan}
-                            />
-                          </div>
-
-                          {/* Visual Anchors & Hazards */}
-                          <div className="space-y-1.5">
-                            {report.visionAssessment.anchorsDetected.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                  Visual Anchors:
-                                </span>
-                                {report.visionAssessment.anchorsDetected.map(
-                                  (anchor, i) => (
-                                    <span
-                                      key={i}
-                                      className="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-medium"
-                                    >
-                                      {anchor}
-                                    </span>
-                                  )
-                                )}
-                              </div>
-                            )}
-
-                            {report.visionAssessment.hazards.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[10px] font-bold uppercase tracking-wider text-red-600">
-                                  Hazards:
-                                </span>
-                                {report.visionAssessment.hazards.map((h, i) => (
-                                  <span
-                                    key={i}
-                                    className="px-2 py-0.5 rounded-md bg-red-50 border border-red-100 text-red-700 text-[11px] font-medium"
-                                  >
-                                    {h}
-                                  </span>
-                                ))}
-                              </div>
-                            )}
-                          </div>
-
-                          {/* Multilingual Voice SOS Card */}
-                          {report.voiceSos && (
-                            <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 space-y-2">
-                              <div className="flex items-center justify-between gap-2 flex-wrap">
-                                <span className="inline-flex items-center gap-1.5 text-xs font-extrabold text-indigo-950">
-                                  <Languages className="w-3.5 h-3.5 text-indigo-600" />
-                                  Voice SOS · Detected: {report.voiceSos.detectedLanguage}
-                                </span>
-                                <span
-                                  className={`px-1.5 py-0.5 rounded text-[10px] font-extrabold ${
-                                    report.voiceSos.urgency === "CRITICAL"
-                                      ? "bg-red-600 text-white"
-                                      : report.voiceSos.urgency === "HIGH"
-                                      ? "bg-orange-500 text-white"
-                                      : "bg-indigo-200 text-indigo-900"
-                                  }`}
-                                >
-                                  {report.voiceSos.urgency}
-                                </span>
-                              </div>
-
-                              <div className="space-y-1.5 text-xs">
-                                <div className="rounded-lg bg-white/90 border border-indigo-100 px-2.5 py-1.5">
-                                  <span className="text-[10px] font-bold uppercase text-indigo-500 block">
-                                    Original ({report.voiceSos.detectedLanguage})
-                                  </span>
-                                  <p className="text-slate-800 italic">
-                                    &ldquo;{report.voiceSos.originalTranscript}&rdquo;
-                                  </p>
-                                </div>
-
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                                  <div className="rounded-lg bg-white/90 border border-indigo-100 px-2.5 py-1.5">
-                                    <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                                      English Translation
-                                    </span>
-                                    <p className="text-slate-900 font-medium">
-                                      {report.voiceSos.englishTranslation}
-                                    </p>
-                                  </div>
-                                  <div className="rounded-lg bg-white/90 border border-indigo-100 px-2.5 py-1.5">
-                                    <span className="text-[10px] font-bold uppercase text-slate-500 block">
-                                      Local ({report.voiceSos.localLanguageName})
-                                    </span>
-                                    <p className="text-slate-900 font-medium">
-                                      {report.voiceSos.localTranslation}
-                                    </p>
-                                  </div>
-                                </div>
-                              </div>
-
-                              {report.voiceSos.ttsAudioDataUrl && (
-                                <div className="pt-1 flex items-center gap-2">
-                                  <Volume2 className="w-4 h-4 text-indigo-700 shrink-0" />
-                                  <audio
-                                    controls
-                                    src={report.voiceSos.ttsAudioDataUrl}
-                                    className="w-full h-8"
-                                  />
-                                </div>
-                              )}
-                            </div>
-                          )}
-
-                          {/* Resident Notes & Neighbour Match Status */}
-                          <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2">
-                            {report.aidRequest.notes && (
-                              <p className="text-xs text-slate-700">
-                                <span className="font-bold text-slate-900">
-                                  Resident Note:
-                                </span>{" "}
-                                {report.aidRequest.notes}
-                              </p>
-                            )}
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                              <div className="flex items-center gap-1.5">
-                                <Users className="w-3.5 h-3.5 text-slate-500" />
-                                {report.aidRequest.matchedHelperName ? (
-                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-800 border border-emerald-200 text-[11px] font-bold">
-                                    <CheckCircle2 className="w-3 h-3" />
-                                    Neighbour Matched:{" "}
-                                    {report.aidRequest.matchedHelperName}
-                                  </span>
-                                ) : report.aidRequest.needed ? (
-                                  <span className="text-amber-700 font-semibold text-[11px]">
-                                    No neighbour helper matched yet
-                                  </span>
-                                ) : (
-                                  <span className="text-slate-500 text-[11px]">
-                                    Advisory flood report (no SOS requested)
-                                  </span>
-                                )}
-                              </div>
-                              {linkedThreads.length > 0 && (
-                                <span className="text-[11px] text-slate-500 font-mono">
-                                  {linkedThreads.length} chat · {linkedMessagesCount}{" "}
-                                  msg{linkedMessagesCount === 1 ? "" : "s"}
-                                </span>
-                              )}
-                            </div>
-                            {report.aidRequest.councilDispatchedAt && (
-                              <p className="text-[11px] text-blue-700 font-semibold flex items-center gap-1">
-                                <Truck className="w-3.5 h-3.5" />
-                                Rescue / Drain Team dispatched at{" "}
-                                {formatClockTime(
-                                  report.aidRequest.councilDispatchedAt
-                                )}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-
-                        {/* Column 3: Civic Brief & 1-Click Council Actions */}
-                        <div className="xl:col-span-3 flex flex-col justify-between gap-3 xl:border-l xl:border-slate-100 xl:pl-4">
-                          {/* Regional Civic Brief */}
-                          <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-2">
-                            <div className="flex items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                                  <FileText className="w-3 h-3" />
-                                  Regional Civic Brief
-                                </div>
-                                <p className="text-xs font-bold text-slate-900 truncate mt-0.5">
-                                  {report.regionalBrief.agencyName}
-                                </p>
-                                <p className="text-[11px] text-slate-600 flex items-center gap-1 mt-0.5">
-                                  <PhoneCall className="w-3 h-3 text-slate-400" />
-                                  {report.regionalBrief.civicChannelLabel} ·{" "}
-                                  <strong>
-                                    {report.regionalBrief.emergencyNumber}
-                                  </strong>
-                                </p>
-                              </div>
-                            </div>
-
-                            <div className="flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  setExpandedBriefs((prev) => ({
-                                    ...prev,
-                                    [report.id]: !isBriefExpanded,
-                                  }));
-                                }}
-                                className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded-lg bg-white hover:bg-slate-100 border border-slate-200 text-[11px] font-bold text-slate-700 transition-colors"
-                              >
-                                {isBriefExpanded ? (
-                                  <>
-                                    Hide Brief <ChevronUp className="w-3.5 h-3.5" />
-                                  </>
-                                ) : (
-                                  <>
-                                    View Brief <ChevronDown className="w-3.5 h-3.5" />
-                                  </>
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  void handleCopyBrief(
-                                    report.id,
-                                    report.regionalBrief.formattedBriefText
-                                  );
-                                }}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold transition-colors"
-                              >
-                                {copiedBriefId === report.id ? (
-                                  <>
-                                    <Check className="w-3 h-3 text-emerald-400" />
-                                    Copied
-                                  </>
-                                ) : (
-                                  <>
-                                    <Copy className="w-3 h-3" />
-                                    Copy
-                                  </>
-                                )}
-                              </button>
-                            </div>
-
-                            {isBriefExpanded && (
-                              <pre className="mt-2 p-2.5 rounded-lg bg-slate-950 text-slate-100 text-[10px] font-mono whitespace-pre-wrap break-words max-h-52 overflow-y-auto leading-relaxed">
-                                {report.regionalBrief.formattedBriefText}
-                              </pre>
-                            )}
-                          </div>
-
-                          {/* 1-Click Council Action Buttons */}
-                          <div className="space-y-2">
-                            <button
-                              type="button"
-                              disabled={isBusy || isDispatched || isResolved}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleUpdateStatus(report.id, "DISPATCHED");
-                              }}
-                              className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-extrabold shadow-sm transition-all ${
-                                isDispatched
-                                  ? "bg-blue-100 text-blue-800 border border-blue-200 cursor-default"
-                                  : isResolved
-                                  ? "bg-slate-100 text-slate-400 cursor-not-allowed"
-                                  : "bg-blue-600 hover:bg-blue-700 text-white active:scale-[0.99]"
-                              }`}
-                            >
-                              <Truck className="w-4 h-4" />
-                              <span>
-                                {isBusy
-                                  ? "Updating..."
-                                  : isDispatched
-                                  ? "Team Dispatched"
-                                  : "Dispatch Rescue / Drain Team"}
-                              </span>
-                            </button>
-
-                            <button
-                              type="button"
-                              disabled={isBusy || isResolved}
-                              onClick={(e) => {
-                                e.stopPropagation();
-                                void handleUpdateStatus(report.id, "RESOLVED");
-                              }}
-                              className={`w-full inline-flex items-center justify-center gap-2 px-3 py-2 rounded-xl text-xs font-bold border transition-all ${
-                                isResolved
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200 cursor-default"
-                                  : "bg-white hover:bg-emerald-50 text-slate-800 hover:text-emerald-800 border-slate-300 hover:border-emerald-300"
-                              }`}
-                            >
-                              <CheckCircle2 className="w-4 h-4" />
-                              <span>
-                                {isResolved ? "Marked Resolved" : "Mark Resolved"}
-                              </span>
-                            </button>
-                          </div>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })}
-              </div>
+          {/* Tab 2: Map & Corridors */}
+          <button
+            type="button"
+            onClick={() => setActiveMode("MAP")}
+            className={`h-11 rounded-xl px-1.5 sm:px-3 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 transition-all border ${
+              activeMode === "MAP"
+                ? "bg-sky-500/20 text-sky-200 border-sky-400/45 shadow-inner"
+                : "bg-transparent text-slate-400 border-transparent hover:text-slate-100 hover:bg-slate-900"
+            }`}
+          >
+            <div className="relative flex items-center gap-1">
+              <MapIcon className="w-4 h-4 shrink-0" />
+              {kpis.risingCorridors > 0 && (
+                <span className="sm:hidden px-1 rounded-full bg-red-600 text-white text-[9px] font-extrabold tabular-nums">
+                  ↑{kpis.risingCorridors}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] sm:text-xs font-bold truncate">
+              Map &amp; Corridors
+            </span>
+            {kpis.risingCorridors > 0 && (
+              <span className="hidden sm:inline-flex items-center px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[10px] font-extrabold tabular-nums">
+                ↑{kpis.risingCorridors}
+              </span>
             )}
-          </section>
-        </main>
-      </div>
+          </button>
 
-      {/* Collapsible / Pinnable Gemini Agent & Decisions X-Ray Drawer */}
-      <AgentXRayDrawer
-        traces={traces}
-        open={xrayOpen}
-        pinned={xrayPinned}
-        onClose={() => setXrayOpen(false)}
-        onTogglePin={() => setXrayPinned((p) => !p)}
-        selectedReportId={selectedReportId}
-      />
+          {/* Tab 3: Triage Queue */}
+          <button
+            type="button"
+            onClick={() => setActiveMode("QUEUE")}
+            className={`h-11 rounded-xl px-1.5 sm:px-3 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-2 transition-all border ${
+              activeMode === "QUEUE"
+                ? "bg-sky-500/20 text-sky-200 border-sky-400/45 shadow-inner"
+                : "bg-transparent text-slate-400 border-transparent hover:text-slate-100 hover:bg-slate-900"
+            }`}
+          >
+            <div className="relative flex items-center gap-1">
+              <ListChecks className="w-4 h-4 shrink-0" />
+              {kpis.openSosRequests > 0 && (
+                <span className="sm:hidden px-1 rounded-full bg-amber-500 text-slate-950 text-[9px] font-extrabold tabular-nums">
+                  {kpis.openSosRequests}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] sm:text-xs font-bold truncate">
+              Triage Queue
+            </span>
+            <span
+              className={`hidden sm:inline-flex items-center px-1.5 py-0.2 rounded-full text-[10px] font-extrabold tabular-nums ${
+                kpis.openSosRequests > 0
+                  ? "bg-amber-500 text-slate-950"
+                  : "bg-slate-800 text-slate-300"
+              }`}
+            >
+              {kpis.openSosRequests > 0
+                ? `${kpis.openSosRequests} SOS`
+                : kpis.activeReports}
+            </span>
+          </button>
+
+          {/* Tab 4: Gemini X-Ray (live traces.length + blocked count badge) */}
+          <button
+            type="button"
+            onClick={() => setActiveMode("XRAY")}
+            className={`h-11 rounded-xl px-1.5 sm:px-3 flex flex-col sm:flex-row items-center justify-center gap-0.5 sm:gap-1.5 transition-all border ${
+              activeMode === "XRAY"
+                ? "bg-gradient-to-r from-fuchsia-600/35 to-sky-600/35 text-fuchsia-100 border-fuchsia-400/55 shadow-lg shadow-fuchsia-950/30"
+                : "bg-transparent text-slate-300 border-transparent hover:text-fuchsia-200 hover:bg-slate-900"
+            }`}
+          >
+            <div className="flex items-center gap-1">
+              <Sparkles className="w-4 h-4 text-fuchsia-400 shrink-0" />
+              <span className="sm:hidden px-1 rounded-full bg-slate-800 text-sky-300 text-[9px] font-mono font-bold tabular-nums">
+                {traces.length}
+              </span>
+              {kpis.safetyBlocks > 0 && (
+                <span className="sm:hidden px-1 rounded-full bg-rose-600 text-white text-[9px] font-mono font-bold tabular-nums">
+                  {kpis.safetyBlocks}
+                </span>
+              )}
+            </div>
+            <span className="text-[10px] sm:text-xs font-bold truncate">
+              Gemini X-Ray
+            </span>
+            <div className="hidden sm:flex items-center gap-1 shrink-0">
+              <span className="px-1.5 py-0.2 rounded-full bg-black/40 border border-slate-700 text-sky-300 text-[10px] font-mono font-bold tabular-nums">
+                {traces.length}
+              </span>
+              {kpis.safetyBlocks > 0 && (
+                <span
+                  className="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[10px] font-mono font-bold tabular-nums"
+                  title={`${kpis.safetyBlocks} blocked by Safety Gate`}
+                >
+                  <ShieldAlert className="w-2.5 h-2.5" />
+                  {kpis.safetyBlocks}
+                </span>
+              )}
+            </div>
+          </button>
+        </div>
+      </nav>
 
       {/* Lightbox for Full-Res Street Flood Inspection */}
       {lightboxImage && (

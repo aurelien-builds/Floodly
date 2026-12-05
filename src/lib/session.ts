@@ -3,9 +3,16 @@
 import type { PersonaRole, TabUserSession } from "./types";
 
 const DEFAULT_NAMES: Record<PersonaRole, string[]> = {
-  RESIDENT: ["Aurelien (Resident)", "Kenji (Tourist)", "Aisyah (Resident)", "Mei Ling (Resident)"],
-  NEIGHBOR: ["Hafiz (Neighbour)", "Siti (Block Helper)", "Rajan (Community Volunteer)", "Wei Jie (Neighbour)"],
+  RESIDENT: ["Aurelien", "Kenji", "Aisyah", "Mei Ling"],
+  NEIGHBOR: ["Siti", "Hafiz", "Rajan", "Wei Jie"],
   COUNCIL: ["Council Duty Officer", "Civil Defence Ops", "District Flood Desk"],
+};
+
+const SLOT_DEFAULT_NAMES: Record<string, string> = {
+  user1: "Aurelien (User 1)",
+  user2: "Siti (User 2)",
+  resident: "Aurelien (User 1)",
+  neighbor: "Siti (User 2)",
 };
 
 const DEFAULT_LANGS: Record<PersonaRole, string> = {
@@ -29,17 +36,38 @@ export const SUPPORTED_LANGUAGES = [
   "Español (Spanish)",
 ];
 
+function getSessionSlotFromUrl(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const raw = params.get("frame") || params.get("slot");
+    if (!raw) return null;
+    const cleaned = raw.trim().toLowerCase().replace(/[^a-z0-9_-]/g, "");
+    return cleaned || null;
+  } catch {
+    return null;
+  }
+}
+
+function getSessionStorageKey(role: PersonaRole): string {
+  const slot = getSessionSlotFromUrl();
+  return `floodly_tab_session_${slot || role}`;
+}
+
 /**
- * Per-tab isolated user session via window.sessionStorage so 3 tabs on 1 laptop
- * act as 3 completely independent live users with zero login friction.
+ * Per-tab isolated user session via window.sessionStorage, keyed by URL ?frame= / ?slot=
+ * when embedded in /stage so multiple live community iframes get distinct user identities
+ * with zero login friction.
  */
 export function getOrCreateTabSession(role: PersonaRole): TabUserSession {
-  const key = `floodly_tab_session_${role}`;
+  const slot = getSessionSlotFromUrl();
+  const key = getSessionStorageKey(role);
+
   if (typeof window === "undefined") {
     return {
-      userId: `${role.toLowerCase()}-ssr`,
+      userId: `${slot || role.toLowerCase()}-ssr`,
       role,
-      displayName: DEFAULT_NAMES[role][0],
+      displayName: (slot && SLOT_DEFAULT_NAMES[slot]) || DEFAULT_NAMES[role][0],
       preferredLanguage: DEFAULT_LANGS[role],
     };
   }
@@ -55,10 +83,12 @@ export function getOrCreateTabSession(role: PersonaRole): TabUserSession {
 
   const rand = Math.random().toString(36).slice(2, 7);
   const pool = DEFAULT_NAMES[role];
-  const pick = pool[Math.floor(Math.random() * pool.length)];
+  const pick =
+    (slot && SLOT_DEFAULT_NAMES[slot]) ||
+    pool[Math.floor(Math.random() * pool.length)];
 
   const created: TabUserSession = {
-    userId: `${role.toLowerCase()}-${rand}`,
+    userId: `${slot || role.toLowerCase()}-${rand}`,
     role,
     displayName: pick,
     preferredLanguage: DEFAULT_LANGS[role],
@@ -81,7 +111,10 @@ export function updateTabSession(
   const next: TabUserSession = { ...current, ...updates };
   if (typeof window !== "undefined") {
     try {
-      window.sessionStorage.setItem(`floodly_tab_session_${role}`, JSON.stringify(next));
+      window.sessionStorage.setItem(
+        getSessionStorageKey(role),
+        JSON.stringify(next)
+      );
     } catch {
       // ignore
     }

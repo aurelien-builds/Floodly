@@ -32,13 +32,12 @@ function getBetaClient(): GoogleGenAI {
   return new GoogleGenAI({
     apiKey: getApiKey(),
     apiVersion: "v1beta",
+    httpOptions: { apiVersion: "v1beta" },
   });
 }
 
 function getStandardClient(): GoogleGenAI {
-  return new GoogleGenAI({
-    apiKey: getApiKey(),
-  });
+  return getBetaClient();
 }
 
 /**
@@ -303,19 +302,27 @@ ${params.userNotes ? `Additional resident context: ${params.userNotes}` : ""}`;
     model: "gemini-4-hydrogen",
     input: [
       {
-        type: "image",
-        mime_type: params.imageMimeType,
-        data: params.imageBase64,
-      },
-      {
-        type: "text",
-        text: prompt,
+        type: "user_input",
+        content: [
+          {
+            type: "image",
+            mime_type: params.imageMimeType,
+            data: params.imageBase64,
+          },
+          {
+            type: "text",
+            text: prompt,
+          },
+        ],
       },
     ] as never,
     response_format: {
       type: "text",
       mime_type: "application/json",
       schema: visionSchema,
+    } as never,
+    generation_config: {
+      thinking_level: "low",
     } as never,
   });
 
@@ -490,11 +497,19 @@ Process this flood report ${params.audioBase64 ? "voice recording" : "message"}$
 
   const interaction = await client.interactions.create({
     model: "gemini-4-hydrogen",
-    input: inputParts as never,
+    input: [
+      {
+        type: "user_input",
+        content: inputParts,
+      },
+    ] as never,
     response_format: {
       type: "text",
       mime_type: "application/json",
       schema: sosSchema,
+    } as never,
+    generation_config: {
+      thinking_level: "low",
     } as never,
   });
 
@@ -590,11 +605,19 @@ Keep the exact meaning so safety vetting is accurate.`,
 
     const res = await stdClient.interactions.create({
       model: "gemini-4-hydrogen",
-      input: inputParts as never,
+      input: [
+        {
+          type: "user_input",
+          content: inputParts,
+        },
+      ] as never,
       response_format: {
         type: "text",
         mime_type: "application/json",
         schema,
+      } as never,
+      generation_config: {
+        thinking_level: "low",
       } as never,
     });
     const parsed = JSON.parse(res.output_text ?? "{}") as {

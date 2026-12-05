@@ -1,5 +1,5 @@
-import { ResidentPortal } from "@/components/resident/ResidentPortal";
+import { UnifiedCommunityApp } from "@/components/community/UnifiedCommunityApp";
 
 export default function ResidentHomePage() {
-  return <ResidentPortal />;
+  return <UnifiedCommunityApp defaultTab="report" />;
 }

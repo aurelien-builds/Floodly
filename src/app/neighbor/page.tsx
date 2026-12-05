@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
-import { NeighborPortal } from "@/components/neighbor/NeighborPortal";
+import { UnifiedCommunityApp } from "@/components/community/UnifiedCommunityApp";
 
 export const metadata: Metadata = {
-  title: "Neighbour Helper — Floodly",
+  title: "Floodly Community — Report, Map & Help Nearby",
   description:
-    "View live neighbourhood flood conditions, check motorbike and street passability, and connect safely with nearby residents who need help or translation.",
+    "Snap street flood conditions, check motorbike and street passability, and connect safely with nearby neighbours who need help or translation.",
 };
 
 export default function NeighborPage() {
-  return <NeighborPortal />;
+  return <UnifiedCommunityApp defaultTab="help" />;
 }

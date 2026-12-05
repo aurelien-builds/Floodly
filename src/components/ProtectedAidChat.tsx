@@ -44,6 +44,9 @@ export function ProtectedAidChat({
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const chunksRef = useRef<Blob[]>([]);
 
+  const effectiveRole =
+    thread.residentId === session.userId ? "RESIDENT" : "NEIGHBOR";
+
   const threadMessages = useMemo(
     () =>
       messages
@@ -71,7 +74,7 @@ export function ProtectedAidChat({
           threadId: thread.id,
           senderId: session.userId,
           senderName: session.displayName,
-          senderRole: session.role,
+          senderRole: effectiveRole,
           senderLang: session.preferredLanguage,
           text: payload.text,
           audioDataUrl: payload.audioDataUrl ?? null,
@@ -161,7 +164,7 @@ export function ProtectedAidChat({
             </span>
           </div>
           <p className="text-sm font-semibold truncate mt-0.5">
-            {session.role === "RESIDENT"
+            {effectiveRole === "RESIDENT"
               ? `Connected with ${thread.helperName}`
               : `Helping ${thread.residentName}`}{" "}
             · {thread.streetSummary}

@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
-import Link from "next/link";
 import {
   AlertTriangle,
   ArrowDownRight,
@@ -9,18 +8,21 @@ import {
   ArrowUpRight,
   Bike,
   Car,
+  Check,
   CheckCircle2,
+  ChevronDown,
   Droplets,
   Footprints,
   Globe,
   HandHeart,
+  HeartHandshake,
   LifeBuoy,
   Loader2,
   MapPin,
-  MessageCircleHeart,
+  MessageCircle,
   Shield,
   ShieldAlert,
-  Sparkles,
+  Square,
   UserRound,
   Volume2,
   X,
@@ -45,7 +47,8 @@ import type {
   TabUserSession,
 } from "@/lib/types";
 
-type FeedFilter = "ALL" | "SOS" | "MOTORBIKE_IMPASSABLE" | "MY_CHATS";
+type ActiveTab = "FEED" | "MAP" | "CHATS";
+type FeedFilter = "SOS" | "ALL" | "MOTORBIKE_IMPASSABLE";
 
 const AID_CATEGORY_META: Record<
   AidCategory,
@@ -68,6 +71,23 @@ const AID_CATEGORY_META: Record<
     className: "bg-indigo-100 text-indigo-800 border-indigo-200",
   },
 };
+
+function getShortLangCode(lang: string): string {
+  const lower = lang.toLowerCase();
+  if (lower.startsWith("english")) return "EN";
+  if (lower.includes("melayu")) return "MS";
+  if (lower.includes("indonesia")) return "ID";
+  if (lower.includes("mandarin") || lower.includes("中文")) return "ZH";
+  if (lower.includes("tamil") || lower.includes("தமிழ்")) return "TA";
+  if (lower.includes("thai") || lower.includes("ไทย")) return "TH";
+  if (lower.includes("viet")) return "VI";
+  if (lower.includes("tagalog")) return "TL";
+  if (lower.includes("japan") || lower.includes("日本")) return "JA";
+  if (lower.includes("korean") || lower.includes("한국")) return "KO";
+  if (lower.includes("fran")) return "FR";
+  if (lower.includes("espa") || lower.includes("span")) return "ES";
+  return lang.slice(0, 2).toUpperCase();
+}
 
 function formatRelativeTime(iso: string): string {
   const diffMs = Date.now() - new Date(iso).getTime();
@@ -116,68 +136,59 @@ function getDepthPillClasses(report: FloodReport): string {
   return "bg-sky-600 text-white";
 }
 
-function getPedestrianStyle(status: "SAFE" | "CAUTION" | "UNSAFE"): {
-  label: string;
-  className: string;
-} {
+function getWalkBadge(status: "SAFE" | "CAUTION" | "UNSAFE") {
   if (status === "SAFE") {
     return {
-      label: "Walk: Safe",
+      text: "Walk OK",
       className: "bg-emerald-50 text-emerald-800 border-emerald-200",
     };
   }
   if (status === "CAUTION") {
     return {
-      label: "Walk: Caution",
+      text: "Walk Care",
       className: "bg-amber-50 text-amber-900 border-amber-200",
     };
   }
   return {
-    label: "Walk: Unsafe",
+    text: "No Walk",
     className: "bg-red-50 text-red-800 border-red-200",
   };
 }
 
-function getMotorbikeStyle(status: "PASSABLE" | "STALL_RISK" | "IMPASSABLE"): {
-  label: string;
-  className: string;
-} {
+function getScooterBadge(status: "PASSABLE" | "STALL_RISK" | "IMPASSABLE") {
   if (status === "PASSABLE") {
     return {
-      label: "Motorbike: Passable",
+      text: "Scooter OK",
       className: "bg-emerald-50 text-emerald-800 border-emerald-200",
     };
   }
   if (status === "STALL_RISK") {
     return {
-      label: "Motorbike: Stall Risk",
+      text: "Stall Risk",
       className: "bg-amber-50 text-amber-900 border-amber-200",
     };
   }
   return {
-    label: "Motorbike: Impassable",
+    text: "No Scooter",
     className: "bg-red-50 text-red-800 border-red-200",
   };
 }
 
-function getCarStyle(status: "PASSABLE" | "HIGH_RISK" | "IMPASSABLE"): {
-  label: string;
-  className: string;
-} {
+function getCarBadge(status: "PASSABLE" | "HIGH_RISK" | "IMPASSABLE") {
   if (status === "PASSABLE") {
     return {
-      label: "Car: Passable",
+      text: "Car OK",
       className: "bg-emerald-50 text-emerald-800 border-emerald-200",
     };
   }
   if (status === "HIGH_RISK") {
     return {
-      label: "Car: High Risk",
+      text: "Car Risk",
       className: "bg-amber-50 text-amber-900 border-amber-200",
     };
   }
   return {
-    label: "Car: Impassable",
+    text: "No Car",
     className: "bg-red-50 text-red-800 border-red-200",
   };
 }
@@ -193,7 +204,7 @@ function isDeepOrHazardous(report: FloodReport): boolean {
   );
 }
 
-function isMotorbikeImpassable(report: FloodReport): boolean {
+function isScooterBlocked(report: FloodReport): boolean {
   return (
     report.visionAssessment.passability.motorbike === "IMPASSABLE" ||
     report.visionAssessment.passability.boatOnly
@@ -220,6 +231,7 @@ export function NeighborPortal() {
   const [nameInput, setNameInput] = useState("");
   const [editingProfile, setEditingProfile] = useState(false);
 
+  const [activeTab, setActiveTab] = useState<ActiveTab>("FEED");
   const [filter, setFilter] = useState<FeedFilter>("ALL");
   const [selectedReportId, setSelectedReportId] = useState<string | null>(null);
   const [activeThreadId, setActiveThreadId] = useState<string | null>(null);
@@ -239,9 +251,9 @@ export function NeighborPortal() {
   const [seenIncomingByThread, setSeenIncomingByThread] = useState<
     Record<string, number>
   >({});
+  const [playingReportId, setPlayingReportId] = useState<string | null>(null);
 
-  const chatPanelRef = useRef<HTMLDivElement | null>(null);
-  const cardRefs = useRef<Record<string, HTMLElement | null>>({});
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   useEffect(() => {
     const tabSession = getOrCreateTabSession("NEIGHBOR");
@@ -249,12 +261,18 @@ export function NeighborPortal() {
     setNameInput(tabSession.displayName);
   }, []);
 
+  useEffect(() => {
+    return () => {
+      audioRef.current?.pause();
+      audioRef.current = null;
+    };
+  }, []);
+
   const verifiedReports = useMemo(
     () => reports.filter((r) => r.safetyDecision.verdict !== "BLOCK"),
     [reports]
   );
 
-  // Merge live server threads with any just-created local thread so UI opens instantly
   const allThreads = useMemo(() => {
     const map = new Map<string, AidThread>();
     for (const t of threads) {
@@ -303,26 +321,32 @@ export function NeighborPortal() {
     return map;
   }, [messages]);
 
-  const activeThread = useMemo(
-    () => myThreads.find((t) => t.id === activeThreadId) ?? null,
-    [myThreads, activeThreadId]
+  const activeThread = useMemo(() => {
+    if (myThreads.length === 0) return null;
+    return myThreads.find((t) => t.id === activeThreadId) ?? myThreads[0];
+  }, [myThreads, activeThreadId]);
+
+  const selectedReport = useMemo(
+    () => verifiedReports.find((r) => r.id === selectedReportId) ?? null,
+    [verifiedReports, selectedReportId]
   );
 
-  // Keep seen count updated while viewing an active thread
+  // Mark incoming messages seen when actively viewing that thread in the Chats tab
   useEffect(() => {
-    if (!activeThreadId || !session) return;
-    const threadMsgs = messagesByThread.get(activeThreadId) ?? [];
+    if (activeTab !== "CHATS" || !activeThread || !session) return;
+    const threadMsgs = messagesByThread.get(activeThread.id) ?? [];
     const incomingCount = threadMsgs.filter(
       (m) => m.senderId !== session.userId
     ).length;
     setSeenIncomingByThread((prev) => {
-      if (prev[activeThreadId] === incomingCount) return prev;
-      return { ...prev, [activeThreadId]: incomingCount };
+      if (prev[activeThread.id] === incomingCount) return prev;
+      return { ...prev, [activeThread.id]: incomingCount };
     });
-  }, [activeThreadId, messagesByThread, session]);
+  }, [activeTab, activeThread, messagesByThread, session]);
 
   function getUnreadCount(threadId: string): number {
-    if (!session || threadId === activeThreadId) return 0;
+    if (!session) return 0;
+    if (activeTab === "CHATS" && activeThread?.id === threadId) return 0;
     const threadMsgs = messagesByThread.get(threadId) ?? [];
     const incomingCount = threadMsgs.filter(
       (m) => m.senderId !== session.userId
@@ -334,7 +358,7 @@ export function NeighborPortal() {
   const totalUnreadCount = useMemo(
     () => myThreads.reduce((sum, t) => sum + getUnreadCount(t.id), 0),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [myThreads, messagesByThread, seenIncomingByThread, activeThreadId, session]
+    [myThreads, messagesByThread, seenIncomingByThread, activeThread, activeTab, session]
   );
 
   const sortedReports = useMemo(() => {
@@ -363,33 +387,22 @@ export function NeighborPortal() {
   }, [verifiedReports]);
 
   const counts = useMemo(() => {
-    const sos = verifiedReports.filter(isOpenSos).length;
-    const motorbike = verifiedReports.filter(isMotorbikeImpassable).length;
-    const rising = verifiedReports.filter(
-      (r) => r.corridorTrend === "RISING"
-    ).length;
     return {
+      sos: verifiedReports.filter(isOpenSos).length,
       all: verifiedReports.length,
-      sos,
-      motorbike,
-      rising,
-      myChats: myThreads.length,
+      scooterBlocked: verifiedReports.filter(isScooterBlocked).length,
     };
-  }, [verifiedReports, myThreads.length]);
+  }, [verifiedReports]);
 
   const filteredReports = useMemo(() => {
     if (filter === "SOS") {
       return sortedReports.filter(isOpenSos);
     }
     if (filter === "MOTORBIKE_IMPASSABLE") {
-      return sortedReports.filter(isMotorbikeImpassable);
-    }
-    if (filter === "MY_CHATS") {
-      const myReportIds = new Set(myThreads.map((t) => t.reportId));
-      return sortedReports.filter((r) => myReportIds.has(r.id));
+      return sortedReports.filter(isScooterBlocked);
     }
     return sortedReports;
-  }, [filter, sortedReports, myThreads]);
+  }, [filter, sortedReports]);
 
   function handleSaveDisplayName(nextName: string) {
     const trimmed = nextName.trim();
@@ -405,43 +418,17 @@ export function NeighborPortal() {
     setSession(updated);
   }
 
-  function handleSelectReportFromMap(report: FloodReport) {
-    setSelectedReportId(report.id);
-    if (
-      filter === "SOS" &&
-      !isOpenSos(report)
-    ) {
-      setFilter("ALL");
-    } else if (
-      filter === "MOTORBIKE_IMPASSABLE" &&
-      !isMotorbikeImpassable(report)
-    ) {
-      setFilter("ALL");
-    } else if (filter === "MY_CHATS" && !myThreadByReportId.has(report.id)) {
-      setFilter("ALL");
-    }
-    setTimeout(() => {
-      const el = cardRefs.current[report.id];
-      el?.scrollIntoView({ behavior: "smooth", block: "nearest" });
-    }, 60);
-  }
-
-  function openExistingThread(thread: AidThread) {
+  function openThreadInChats(thread: AidThread) {
     setActiveThreadId(thread.id);
     setSelectedReportId(thread.reportId);
-    setTimeout(() => {
-      chatPanelRef.current?.scrollIntoView({
-        behavior: "smooth",
-        block: "start",
-      });
-    }, 60);
+    setActiveTab("CHATS");
   }
 
   async function handleConnectAndHelp(report: FloodReport) {
     if (!session) return;
     const existing = myThreadByReportId.get(report.id);
     if (existing) {
-      openExistingThread(existing);
+      openThreadInChats(existing);
       return;
     }
 
@@ -483,18 +470,12 @@ export function NeighborPortal() {
       }));
       setActiveThreadId(joinedThread.id);
       setSelectedReportId(report.id);
+      setActiveTab("CHATS");
 
       await syncMutationToFirestoreAndTabs({
         thread: joinedThread,
         report: data.report,
       });
-
-      setTimeout(() => {
-        chatPanelRef.current?.scrollIntoView({
-          behavior: "smooth",
-          block: "start",
-        });
-      }, 80);
     } catch {
       setJoinError({
         reportId: report.id,
@@ -505,981 +486,999 @@ export function NeighborPortal() {
     }
   }
 
-  function playVoiceAudio(url: string) {
+  function toggleVoiceAudio(reportId: string, url: string) {
     try {
+      if (playingReportId === reportId && audioRef.current) {
+        audioRef.current.pause();
+        audioRef.current = null;
+        setPlayingReportId(null);
+        return;
+      }
+      audioRef.current?.pause();
       const audio = new Audio(url);
+      audioRef.current = audio;
+      setPlayingReportId(reportId);
+      audio.onended = () => {
+        setPlayingReportId((curr) => (curr === reportId ? null : curr));
+      };
+      audio.onerror = () => {
+        setPlayingReportId((curr) => (curr === reportId ? null : curr));
+      };
       void audio.play();
     } catch {
-      // ignore audio playback error
+      setPlayingReportId(null);
     }
   }
 
+  const chatBadgeCount =
+    totalUnreadCount > 0 ? totalUnreadCount : myThreads.length;
+
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900">
-      {/* Top Community Header */}
-      <header className="sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-          {/* Brand + Live Pill */}
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-emerald-600 text-white flex items-center justify-center shadow-sm shrink-0">
-                <HandHeart className="w-5 h-5" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex items-center gap-2 flex-wrap">
-                  <h1 className="text-base sm:text-lg font-extrabold tracking-tight text-slate-900">
-                    Floodly Neighbour
-                  </h1>
-                  <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                    <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-                    Live Street Feed
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 truncate">
-                  Local street flood status &amp; open community help
-                </p>
+    <div className="h-dvh w-full bg-slate-100 overflow-hidden">
+      <div className="relative max-w-md mx-auto h-dvh flex flex-col bg-slate-50 shadow-sm overflow-hidden sm:border-x sm:border-slate-200/80 text-slate-900">
+        {/* 1. Compact Sticky Top Header (~52px) */}
+        <header className="h-[52px] shrink-0 bg-white border-b border-slate-200 px-3 flex items-center justify-between gap-2 z-30">
+          <div className="flex items-center gap-2 min-w-0">
+            <div className="w-8 h-8 rounded-xl bg-emerald-600 text-white flex items-center justify-center shadow-2xs shrink-0">
+              <HandHeart className="w-4 h-4" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-1.5">
+                <h1 className="text-sm font-extrabold tracking-tight text-slate-900 truncate">
+                  Neighbour Helper
+                </h1>
+                <span className="inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 shrink-0">
+                  <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                  Live
+                </span>
               </div>
             </div>
-
-            <Link
-              href="/"
-              className="md:hidden text-xs font-semibold text-sky-700 hover:text-sky-900 bg-sky-50 border border-sky-200 px-3 py-1.5 rounded-xl shrink-0"
-            >
-              Report Flood
-            </Link>
           </div>
 
-          {/* Neighbour Identity & Language Bar */}
-          <div className="flex flex-wrap items-center gap-2">
-            {session ? (
-              <>
-                {editingProfile ? (
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      handleSaveDisplayName(nameInput);
-                    }}
-                    className="flex items-center gap-1.5 bg-slate-100 rounded-xl px-2 py-1 border border-slate-300"
-                  >
-                    <UserRound className="w-4 h-4 text-slate-500 shrink-0" />
-                    <input
-                      type="text"
-                      value={nameInput}
-                      onChange={(e) => setNameInput(e.target.value)}
-                      maxLength={36}
-                      aria-label="Your display name"
-                      className="text-xs font-semibold bg-white px-2 py-1 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500 w-36 sm:w-44"
-                      autoFocus
-                    />
-                    <button
-                      type="submit"
-                      className="text-xs font-bold px-2.5 py-1 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setNameInput(session.displayName);
-                        setEditingProfile(false);
-                      }}
-                      className="text-xs text-slate-500 hover:text-slate-800 px-1"
-                      aria-label="Cancel name edit"
-                    >
-                      <X className="w-3.5 h-3.5" />
-                    </button>
-                  </form>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setEditingProfile(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200/80 border border-slate-200 text-xs font-semibold text-slate-800 transition"
-                    title="Click to change your helper name"
-                  >
-                    <UserRound className="w-3.5 h-3.5 text-emerald-700" />
-                    <span className="max-w-[150px] truncate">
-                      {session.displayName}
-                    </span>
-                    <span className="text-[10px] font-medium text-slate-500 underline">
-                      Edit
-                    </span>
-                  </button>
-                )}
-
-                <label className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-semibold text-slate-800 shadow-2xs">
-                  <Globe className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                  <span className="sr-only">Preferred language</span>
-                  <select
-                    value={session.preferredLanguage}
-                    onChange={(e) => handleLanguageChange(e.target.value)}
-                    className="bg-transparent text-xs font-semibold text-slate-900 focus:outline-none cursor-pointer pr-1"
-                  >
-                    {SUPPORTED_LANGUAGES.map((lang) => (
-                      <option key={lang} value={lang}>
-                        {lang}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              </>
-            ) : (
-              <div className="h-8 w-56 rounded-xl bg-slate-100 animate-pulse" />
-            )}
-
-            <Link
-              href="/"
-              className="hidden md:inline-flex items-center gap-1.5 text-xs font-semibold text-sky-800 hover:text-sky-950 bg-sky-50 hover:bg-sky-100 border border-sky-200 px-3 py-1.5 rounded-xl transition"
+          {session ? (
+            <button
+              type="button"
+              onClick={() => setEditingProfile((v) => !v)}
+              className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full border text-[11px] font-semibold transition shrink-0 max-w-[170px] ${
+                editingProfile
+                  ? "bg-emerald-50 border-emerald-400 text-emerald-900"
+                  : "bg-slate-100 hover:bg-slate-200/70 border-slate-200 text-slate-800"
+              }`}
+              title="Tap to edit helper name and language"
+              aria-expanded={editingProfile}
             >
-              <Droplets className="w-3.5 h-3.5" />
-              Report a Flood
-            </Link>
-          </div>
-        </div>
-      </header>
-
-      {/* Main Content */}
-      <main className="max-w-7xl mx-auto px-4 sm:px-6 py-5 space-y-5">
-        {/* Quick Community Summary Strip */}
-        <section
-          aria-label="Neighbourhood overview"
-          className="grid grid-cols-2 sm:grid-cols-4 gap-3"
-        >
-          <button
-            type="button"
-            onClick={() => setFilter("SOS")}
-            className="text-left p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-red-300 shadow-2xs transition"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600">
-                Needs Help (SOS)
+              <UserRound className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
+              <span className="truncate">{session.displayName}</span>
+              <span className="px-1.5 py-0.5 rounded-full bg-white text-emerald-800 border border-emerald-200 text-[10px] font-extrabold shrink-0">
+                {getShortLangCode(session.preferredLanguage)}
               </span>
-              <LifeBuoy className="w-4 h-4 text-red-600" />
-            </div>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {counts.sos}
-            </p>
-            <p className="text-[11px] text-red-700 font-medium">
-              {counts.sos > 0 ? "Neighbours awaiting aid" : "No open SOS calls"}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFilter("ALL")}
-            className="text-left p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-sky-300 shadow-2xs transition"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600">
-                Active Streets
-              </span>
-              <MapPin className="w-4 h-4 text-sky-600" />
-            </div>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {counts.all}
-            </p>
-            <p className="text-[11px] text-slate-500 font-medium">
-              {counts.rising > 0
-                ? `${counts.rising} rising water alert${counts.rising > 1 ? "s" : ""}`
-                : "Verified street updates"}
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => setFilter("MOTORBIKE_IMPASSABLE")}
-            className="text-left p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-orange-300 shadow-2xs transition"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600">
-                Motorbike Blocked
-              </span>
-              <Bike className="w-4 h-4 text-orange-600" />
-            </div>
-            <p className="text-2xl font-extrabold text-slate-900 mt-1">
-              {counts.motorbike}
-            </p>
-            <p className="text-[11px] text-orange-700 font-medium">
-              Avoid on two wheels
-            </p>
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              setFilter("MY_CHATS");
-              if (myThreads.length > 0) {
-                openExistingThread(activeThread ?? myThreads[0]);
-              }
-            }}
-            className="text-left p-3.5 rounded-2xl bg-white border border-slate-200 hover:border-emerald-300 shadow-2xs transition"
-          >
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-semibold text-slate-600">
-                My Active Chats
-              </span>
-              <MessageCircleHeart className="w-4 h-4 text-emerald-600" />
-            </div>
-            <div className="flex items-baseline gap-2 mt-1">
-              <p className="text-2xl font-extrabold text-slate-900">
-                {counts.myChats}
-              </p>
-              {totalUnreadCount > 0 && (
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-600 text-white">
-                  {totalUnreadCount} new
-                </span>
-              )}
-            </div>
-            <p className="text-[11px] text-emerald-700 font-medium">
-              Auto-translated live chat
-            </p>
-          </button>
-        </section>
-
-        {/* Main 2-Column Workspace */}
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Left Column: Neighbourhood Map + Filter Pills + Open Help Feed */}
-          <div className="lg:col-span-7 space-y-5">
-            {/* Live Street Map Card */}
-            <section className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center justify-between gap-2">
-                <div>
-                  <h2 className="text-sm font-bold text-slate-900">
-                    Neighbourhood Flood Map
-                  </h2>
-                  <p className="text-xs text-slate-600">
-                    Tap any street pin to check water depth, passability, or offer help.
-                  </p>
-                </div>
-                <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  <Shield className="w-3.5 h-3.5" />
-                  ~75m block zone · Privacy protected
-                </span>
-              </div>
-
-              <div className="p-3">
-                <FloodGoogleMap
-                  reports={verifiedReports}
-                  usePreciseCoordinates={false}
-                  selectedReportId={selectedReportId}
-                  onSelectReport={handleSelectReportFromMap}
-                  heightClassName="h-[300px] sm:h-[340px]"
-                />
-              </div>
-
-              <div className="px-4 pb-3 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-[11px] text-slate-600">
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-sky-600" />
-                  Shallow (&lt;18cm)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-amber-500" />
-                  Scooter Risk (18–34cm)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-orange-600" />
-                  Deep (35–64cm)
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-2.5 h-2.5 rounded-full bg-red-600" />
-                  Critical / Boat-Only
-                </span>
-                <span className="inline-flex items-center gap-1 font-bold text-red-700">
-                  <span className="px-1.5 py-0.2 rounded-full bg-red-100 text-[10px]">
-                    SOS
-                  </span>
-                  Help Requested
-                </span>
-              </div>
-            </section>
-
-            {/* Filter Pills */}
-            <div
-              role="tablist"
-              aria-label="Filter nearby flood reports"
-              className="flex items-center gap-2 overflow-x-auto pb-1"
-            >
-              {(
-                [
-                  { id: "ALL", label: "All Nearby", count: counts.all },
-                  { id: "SOS", label: "Needs Help (SOS)", count: counts.sos },
-                  {
-                    id: "MOTORBIKE_IMPASSABLE",
-                    label: "Motorbike Impassable",
-                    count: counts.motorbike,
-                  },
-                  {
-                    id: "MY_CHATS",
-                    label: "My Active Chats",
-                    count: counts.myChats,
-                  },
-                ] as const
-              ).map((pill) => {
-                const active = filter === pill.id;
-                return (
-                  <button
-                    key={pill.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setFilter(pill.id)}
-                    className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs font-bold whitespace-nowrap border transition ${
-                      active
-                        ? "bg-slate-900 text-white border-slate-900 shadow-xs"
-                        : "bg-white text-slate-700 border-slate-200 hover:bg-slate-100"
-                    }`}
-                  >
-                    <span>{pill.label}</span>
-                    <span
-                      className={`px-1.5 py-0.5 rounded-full text-[10px] font-extrabold ${
-                        active
-                          ? "bg-white/20 text-white"
-                          : pill.id === "SOS" && pill.count > 0
-                          ? "bg-red-100 text-red-700"
-                          : "bg-slate-100 text-slate-700"
-                      }`}
-                    >
-                      {pill.count}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Street Reports & Open Help Cards */}
-            <section aria-label="Nearby street reports" className="space-y-4">
-              {loading && verifiedReports.length === 0 ? (
-                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
-                  <Loader2 className="w-6 h-6 text-emerald-600 animate-spin mx-auto" />
-                  <p className="text-sm font-semibold text-slate-700">
-                    Loading live street updates...
-                  </p>
-                </div>
-              ) : filteredReports.length === 0 ? (
-                <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-3">
-                  <div className="w-11 h-11 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto">
-                    <CheckCircle2 className="w-6 h-6" />
-                  </div>
-                  <div className="space-y-1">
-                    <h3 className="text-sm font-bold text-slate-900">
-                      {filter === "MY_CHATS"
-                        ? "You haven't joined any neighbour chats yet"
-                        : filter === "SOS"
-                        ? "No open help requests right now"
-                        : filter === "MOTORBIKE_IMPASSABLE"
-                        ? "No streets currently marked impassable for motorbikes"
-                        : "All clear on nearby streets"}
-                    </h3>
-                    <p className="text-xs text-slate-600 max-w-md mx-auto">
-                      {filter === "MY_CHATS"
-                        ? "Tap \"Connect & Help Neighbour\" on any nearby flood report to offer local updates, supplies, or translation."
-                        : "New street flood reports and neighbour help requests will appear here automatically in real time."}
-                    </p>
-                  </div>
-                  {filter !== "ALL" && (
-                    <button
-                      type="button"
-                      onClick={() => setFilter("ALL")}
-                      className="inline-flex items-center gap-1.5 text-xs font-bold px-4 py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition"
-                    >
-                      View All Nearby Streets
-                    </button>
-                  )}
-                </div>
-              ) : (
-                filteredReports.map((report) => {
-                  const openSos = isOpenSos(report);
-                  const deepCaution = isDeepOrHazardous(report);
-                  const trend = getTrendBadge(report.corridorTrend);
-                  const TrendIcon = trend.Icon;
-                  const walkStyle = getPedestrianStyle(
-                    report.visionAssessment.passability.pedestrian
-                  );
-                  const bikeStyle = getMotorbikeStyle(
-                    report.visionAssessment.passability.motorbike
-                  );
-                  const carStyle = getCarStyle(
-                    report.visionAssessment.passability.sedan
-                  );
-                  const aidCategories = getCombinedAidCategories(report);
-                  const existingThread = myThreadByReportId.get(report.id);
-                  const threadUnread = existingThread
-                    ? getUnreadCount(existingThread.id)
-                    : 0;
-                  const isSelected = selectedReportId === report.id;
-                  const isJoining = joiningReportId === report.id;
-                  const cardError =
-                    joinError?.reportId === report.id
-                      ? joinError.message
-                      : null;
-
-                  const showLocalTranslation =
-                    Boolean(report.voiceSos?.localTranslation) &&
-                    report.voiceSos?.localTranslation.trim().toLowerCase() !==
-                      report.voiceSos?.englishTranslation.trim().toLowerCase();
-
-                  return (
-                    <article
-                      key={report.id}
-                      ref={(el) => {
-                        cardRefs.current[report.id] = el;
-                      }}
-                      onClick={() => setSelectedReportId(report.id)}
-                      className={`bg-white rounded-2xl border transition overflow-hidden ${
-                        isSelected
-                          ? "border-emerald-500 ring-2 ring-emerald-500/20 shadow-md"
-                          : openSos
-                          ? "border-red-200 shadow-sm hover:border-red-300"
-                          : "border-slate-200 shadow-2xs hover:border-slate-300"
-                      }`}
-                    >
-                      {/* Priority SOS Ribbon */}
-                      {openSos && (
-                        <div className="px-4 py-2 bg-red-50 border-b border-red-100 flex flex-wrap items-center justify-between gap-2">
-                          <div className="flex items-center gap-2">
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wide">
-                              <LifeBuoy className="w-3 h-3" />
-                              Needs Help
-                            </span>
-                            {report.voiceSos?.urgency && (
-                              <span
-                                className={`text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-full ${
-                                  report.voiceSos.urgency === "CRITICAL"
-                                    ? "bg-red-900 text-white"
-                                    : report.voiceSos.urgency === "HIGH"
-                                    ? "bg-orange-600 text-white"
-                                    : "bg-amber-200 text-amber-950"
-                                }`}
-                              >
-                                {report.voiceSos.urgency} Priority
-                              </span>
-                            )}
-                            <span className="text-xs font-semibold text-red-900">
-                              Reported by {report.reporterName}
-                            </span>
-                          </div>
-                          <span className="text-[11px] font-semibold text-red-800">
-                            {report.aidRequest.status === "DISPATCHED"
-                              ? "Civil Defence Notified"
-                              : report.aidRequest.status === "MATCHED"
-                              ? `Helper Connected${
-                                  report.aidRequest.matchedHelperName
-                                    ? ` (${report.aidRequest.matchedHelperName})`
-                                    : ""
-                                }`
-                              : "Open for Neighbour Help"}
-                          </span>
-                        </div>
-                      )}
-
-                      <div className="p-4 space-y-3.5">
-                        {/* Top Row: Thumbnail + Street Info */}
-                        <div className="flex flex-col sm:flex-row gap-3.5">
-                          {/* Flood Photo Thumbnail */}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              if (report.imageDataUrl) {
-                                setPreviewPhoto({
-                                  url: report.imageDataUrl,
-                                  title: `${report.publicLocation.streetName} · ${report.visionAssessment.minDepthCm}–${report.visionAssessment.maxDepthCm} cm`,
-                                });
-                              }
-                            }}
-                            className="relative w-full sm:w-36 h-44 sm:h-32 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0 group text-left"
-                            title="Tap to view larger street photo"
-                          >
-                            {report.imageDataUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
-                                src={report.imageDataUrl}
-                                alt={`Street flood view near ${report.publicLocation.streetName}`}
-                                className="w-full h-full object-cover group-hover:scale-105 transition duration-300"
-                              />
-                            ) : (
-                              <div className="w-full h-full flex flex-col items-center justify-center text-slate-400">
-                                <Droplets className="w-6 h-6" />
-                                <span className="text-[10px] mt-1">
-                                  Street Photo
-                                </span>
-                              </div>
-                            )}
-                            <span
-                              className={`absolute bottom-2 left-2 px-2 py-0.5 rounded-lg text-[11px] font-extrabold shadow ${getDepthPillClasses(
-                                report
-                              )}`}
-                            >
-                              {report.visionAssessment.minDepthCm}–
-                              {report.visionAssessment.maxDepthCm} cm
-                            </span>
-                          </button>
-
-                          {/* Street Details */}
-                          <div className="flex-1 min-w-0 space-y-2">
-                            <div className="flex flex-wrap items-start justify-between gap-2">
-                              <div className="min-w-0">
-                                <h3 className="text-base font-extrabold text-slate-900 leading-snug">
-                                  {report.publicLocation.streetName}
-                                </h3>
-                                <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-slate-600">
-                                  <span className="truncate">
-                                    {[
-                                      report.publicLocation.neighborhood,
-                                      report.publicLocation.city,
-                                    ]
-                                      .filter(Boolean)
-                                      .join(", ")}
-                                  </span>
-                                  <span>·</span>
-                                  <span>{formatRelativeTime(report.createdAt)}</span>
-                                </div>
-                              </div>
-
-                              <span
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold border shrink-0 ${trend.className}`}
-                              >
-                                <TrendIcon className="w-3.5 h-3.5" />
-                                {trend.label}
-                              </span>
-                            </div>
-
-                            {/* Privacy & Severity Row */}
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                                <Shield className="w-3 h-3" />
-                                ~75m block zone
-                              </span>
-                              <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-800 border border-slate-200">
-                                {report.visionAssessment.minDepthCm}–
-                                {report.visionAssessment.maxDepthCm} cm ·{" "}
-                                {report.visionAssessment.severityLabel}
-                              </span>
-                              {report.corridorReportCount > 1 && (
-                                <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200">
-                                  {report.corridorReportCount} corridor updates
-                                </span>
-                              )}
-                            </div>
-
-                            {/* Passability Badges */}
-                            <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                              <span
-                                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg border ${walkStyle.className}`}
-                              >
-                                <Footprints className="w-3 h-3" />
-                                {walkStyle.label}
-                              </span>
-                              <span
-                                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg border ${bikeStyle.className}`}
-                              >
-                                <Bike className="w-3 h-3" />
-                                {bikeStyle.label}
-                              </span>
-                              <span
-                                className={`inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-1 rounded-lg border ${carStyle.className}`}
-                              >
-                                <Car className="w-3 h-3" />
-                                {carStyle.label}
-                              </span>
-                              {report.visionAssessment.passability.boatOnly && (
-                                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold px-2 py-1 rounded-lg bg-red-600 text-white">
-                                  Boat-Only Zone
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Voice SOS Highlight (Stranded Resident / Tourist Multilingual Help) */}
-                        {report.voiceSos && (
-                          <div className="rounded-xl bg-indigo-50/90 border border-indigo-200 p-3.5 space-y-2.5">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="inline-flex items-center gap-1 text-[11px] font-extrabold uppercase tracking-wide px-2 py-0.5 rounded-full bg-indigo-600 text-white">
-                                  <Globe className="w-3 h-3" />
-                                  Voice Help Request
-                                </span>
-                                <span className="text-xs font-bold text-indigo-950 bg-white px-2.5 py-0.5 rounded-full border border-indigo-200">
-                                  Detected: {report.voiceSos.detectedLanguage}
-                                </span>
-                              </div>
-                              {report.voiceSos.ttsAudioDataUrl && (
-                                <button
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation();
-                                    playVoiceAudio(
-                                      report.voiceSos!.ttsAudioDataUrl!
-                                    );
-                                  }}
-                                  className="inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full bg-white text-indigo-800 border border-indigo-200 hover:bg-indigo-100 transition"
-                                >
-                                  <Volume2 className="w-3.5 h-3.5" />
-                                  Listen
-                                </button>
-                              )}
-                            </div>
-
-                            <div className="space-y-1.5 text-sm text-slate-900">
-                              <div>
-                                <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
-                                  English Summary
-                                </p>
-                                <p className="font-semibold leading-snug">
-                                  &ldquo;{report.voiceSos.englishTranslation}&rdquo;
-                                </p>
-                              </div>
-
-                              {showLocalTranslation && (
-                                <div className="pt-1.5 border-t border-indigo-200/70">
-                                  <p className="text-[10px] font-bold uppercase tracking-wider text-indigo-700">
-                                    Local Summary (
-                                    {report.voiceSos.localLanguageName ||
-                                      "Local"}
-                                    )
-                                  </p>
-                                  <p className="text-xs font-medium text-slate-800 leading-snug">
-                                    &ldquo;{report.voiceSos.localTranslation}&rdquo;
-                                  </p>
-                                </div>
-                              )}
-
-                              {report.voiceSos.originalTranscript &&
-                                report.voiceSos.originalTranscript
-                                  .trim()
-                                  .toLowerCase() !==
-                                  report.voiceSos.englishTranslation
-                                    .trim()
-                                    .toLowerCase() && (
-                                  <p className="text-[11px] text-indigo-900/75 italic pt-0.5">
-                                    Original ({report.voiceSos.detectedLanguage}):{" "}
-                                    {report.voiceSos.originalTranscript}
-                                  </p>
-                                )}
-                            </div>
-                          </div>
-                        )}
-
-                        {/* Requested Aid Categories & Resident Notes */}
-                        {(aidCategories.length > 0 ||
-                          report.aidRequest.notes.trim().length > 0) && (
-                          <div className="space-y-2">
-                            {aidCategories.length > 0 && (
-                              <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="text-[11px] font-bold text-slate-500 mr-0.5">
-                                  Needs:
-                                </span>
-                                {aidCategories.map((cat) => {
-                                  const meta = AID_CATEGORY_META[cat];
-                                  return (
-                                    <span
-                                      key={cat}
-                                      className={`text-[11px] font-bold px-2.5 py-0.5 rounded-full border ${meta.className}`}
-                                    >
-                                      {meta.label}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            )}
-
-                            {report.aidRequest.notes.trim().length > 0 && (
-                              <p className="text-xs text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl px-3 py-2">
-                                <span className="font-semibold text-slate-900">
-                                  Resident note:
-                                </span>{" "}
-                                {report.aidRequest.notes}
-                              </p>
-                            )}
-                          </div>
-                        )}
-
-                        {/* Street Hazards */}
-                        {report.visionAssessment.hazards.length > 0 && (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 text-[11px] font-bold text-amber-900">
-                              <AlertTriangle className="w-3.5 h-3.5 text-amber-600" />
-                              Hazards:
-                            </span>
-                            {report.visionAssessment.hazards.map((hazard) => (
-                              <span
-                                key={hazard}
-                                className="text-[11px] font-medium px-2 py-0.5 rounded-lg bg-amber-50 text-amber-950 border border-amber-200"
-                              >
-                                {hazard}
-                              </span>
-                            ))}
-                          </div>
-                        )}
-
-                        {/* Calm Deep / Hazardous Water Caution Banner */}
-                        {deepCaution && (
-                          <div className="rounded-xl bg-amber-50 border border-amber-300 px-3.5 py-2.5 flex items-start gap-2.5 text-amber-950">
-                            <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
-                            <div className="text-xs leading-relaxed">
-                              <p className="font-semibold">
-                                Deep / hazardous water on this street—coordinate
-                                remote translation, same-building upper-floor
-                                aid, or high-ground handoff only; leave water
-                                rescue to Civil Defence.
-                              </p>
-                              {report.regionalBrief?.emergencyNumber && (
-                                <p className="text-[11px] text-amber-800 mt-0.5 font-medium">
-                                  Local rescue:{" "}
-                                  {report.regionalBrief.agencyName} (
-                                  {report.regionalBrief.emergencyNumber})
-                                </p>
-                              )}
-                            </div>
-                          </div>
-                        )}
-
-                        {cardError && (
-                          <div className="rounded-xl bg-red-50 border border-red-200 px-3 py-2 text-xs text-red-800 font-medium">
-                            {cardError}
-                          </div>
-                        )}
-
-                        {/* Action Footer: 1-Tap Open Neighbour Connection */}
-                        <div className="pt-1 flex flex-wrap items-center justify-between gap-2 border-t border-slate-100">
-                          <div className="text-[11px] text-slate-500">
-                            {report.preferredLanguage && (
-                              <span>
-                                Resident language:{" "}
-                                <strong className="text-slate-700">
-                                  {report.preferredLanguage}
-                                </strong>
-                              </span>
-                            )}
-                          </div>
-
-                          <button
-                            type="button"
-                            disabled={isJoining || !session}
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              void handleConnectAndHelp(report);
-                            }}
-                            className={`inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition shadow-2xs disabled:opacity-50 ${
-                              existingThread
-                                ? "bg-slate-900 hover:bg-slate-800 text-white"
-                                : openSos
-                                ? "bg-emerald-600 hover:bg-emerald-700 text-white"
-                                : "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300"
-                            }`}
-                          >
-                            {isJoining ? (
-                              <>
-                                <Loader2 className="w-4 h-4 animate-spin" />
-                                Connecting...
-                              </>
-                            ) : existingThread ? (
-                              <>
-                                <MessageCircleHeart className="w-4 h-4" />
-                                Open Active Chat
-                                {threadUnread > 0 && (
-                                  <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold">
-                                    {threadUnread}
-                                  </span>
-                                )}
-                              </>
-                            ) : (
-                              <>
-                                <HandHeart className="w-4 h-4" />
-                                {report.voiceSos ||
-                                aidCategories.includes("TRANSLATION")
-                                  ? "Connect & Help Neighbour · Translate"
-                                  : "Connect & Help Neighbour"}
-                              </>
-                            )}
-                          </button>
-                        </div>
-                      </div>
-                    </article>
-                  );
-                })
-              )}
-            </section>
-          </div>
-
-          {/* Right Column: Active Neighbour Chats Switcher + Protected Chat */}
-          <aside
-            ref={chatPanelRef}
-            className="lg:col-span-5 lg:sticky lg:top-20 space-y-4"
-          >
-            {/* Active Chats Switcher */}
-            <section className="bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <MessageCircleHeart className="w-4 h-4 text-emerald-600" />
-                  <h2 className="text-sm font-bold text-slate-900">
-                    My Active Neighbour Chats
-                  </h2>
-                </div>
-                <span className="text-[11px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">
-                  {myThreads.length}
-                </span>
-              </div>
-
-              {myThreads.length === 0 ? (
-                <div className="p-5 text-center space-y-2">
-                  <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto">
-                    <Sparkles className="w-5 h-5" />
-                  </div>
-                  <p className="text-xs font-bold text-slate-800">
-                    Ready to lend a hand
-                  </p>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    Tap{" "}
-                    <strong className="text-slate-900">
-                      Connect &amp; Help Neighbour
-                    </strong>{" "}
-                    on any street card to open a protected, auto-translated chat
-                    for safe handoffs, dry supplies, or translation.
-                  </p>
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100 max-h-[240px] overflow-y-auto">
-                  {myThreads.map((thread) => {
-                    const threadMsgs = messagesByThread.get(thread.id) ?? [];
-                    const lastMsg =
-                      threadMsgs.length > 0
-                        ? threadMsgs[threadMsgs.length - 1]
-                        : null;
-                    const unread = getUnreadCount(thread.id);
-                    const isCurrent = activeThread?.id === thread.id;
-
-                    return (
-                      <button
-                        key={thread.id}
-                        type="button"
-                        onClick={() => openExistingThread(thread)}
-                        className={`w-full text-left px-4 py-3 transition flex items-start justify-between gap-3 ${
-                          isCurrent
-                            ? "bg-emerald-50/80 border-l-4 border-l-emerald-600"
-                            : "hover:bg-slate-50"
-                        }`}
-                      >
-                        <div className="min-w-0 flex-1 space-y-1">
-                          <div className="flex items-center gap-2">
-                            <span className="text-xs font-extrabold text-slate-900 truncate">
-                              {thread.residentName}
-                            </span>
-                            <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 shrink-0">
-                              {thread.residentLang} ↔ {thread.helperLang}
-                            </span>
-                          </div>
-                          <p className="text-[11px] font-medium text-slate-600 truncate">
-                            {thread.streetSummary}
-                          </p>
-                          <p className="text-xs text-slate-500 truncate">
-                            {lastMsg
-                              ? lastMsg.senderId === session?.userId
-                                ? `You: ${lastMsg.originalText}`
-                                : `${lastMsg.senderName}: ${lastMsg.translatedText}`
-                              : "Connected — send a message to coordinate"}
-                          </p>
-                        </div>
-
-                        <div className="flex flex-col items-end gap-1 shrink-0">
-                          <span className="text-[10px] text-slate-400">
-                            {formatRelativeTime(
-                              lastMsg?.createdAt ?? thread.updatedAt
-                            )}
-                          </span>
-                          {unread > 0 ? (
-                            <span className="px-2 py-0.5 rounded-full bg-emerald-600 text-white text-[10px] font-extrabold">
-                              {unread} new
-                            </span>
-                          ) : (
-                            <span className="text-[10px] font-semibold text-emerald-700">
-                              {threadMsgs.length} msg
-                              {threadMsgs.length === 1 ? "" : "s"}
-                            </span>
-                          )}
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
-            </section>
-
-            {/* Live Protected Chat Component */}
-            {activeThread && session ? (
-              <ProtectedAidChat
-                thread={activeThread}
-                messages={messages}
-                session={session}
-                onClose={() => setActiveThreadId(null)}
+              <ChevronDown
+                className={`w-3 h-3 text-slate-500 shrink-0 transition-transform ${
+                  editingProfile ? "rotate-180" : ""
+                }`}
               />
-            ) : myThreads.length > 0 ? (
-              <div className="bg-white rounded-2xl border border-dashed border-slate-300 p-6 text-center space-y-1.5">
-                <p className="text-xs font-bold text-slate-800">
-                  Select a neighbour above to resume chatting
-                </p>
-                <p className="text-xs text-slate-500">
-                  Your messages and voice notes translate automatically in real
-                  time.
-                </p>
-              </div>
-            ) : null}
+            </button>
+          ) : (
+            <div className="h-7 w-28 rounded-full bg-slate-100 animate-pulse shrink-0" />
+          )}
+        </header>
 
-            {/* Community Safety Promise Card */}
-            <div className="rounded-2xl bg-emerald-950 text-emerald-50 p-4 space-y-1.5">
-              <div className="flex items-center gap-2">
-                <Shield className="w-4 h-4 text-emerald-300 shrink-0" />
-                <h3 className="text-xs font-extrabold uppercase tracking-wide text-emerald-200">
-                  Safe Community Guidelines
-                </h3>
-              </div>
-              <p className="text-xs text-emerald-100/90 leading-relaxed">
-                Keep help dry and safe: meet on high ground, share upper-floor
-                or lobby supplies, and help translate for tourists or elderly
-                neighbours. Never enter moving floodwater or request fees.
-              </p>
-            </div>
-          </aside>
-        </div>
-      </main>
-
-      {/* Lightbox Photo Modal */}
-      {previewPhoto && (
-        <div
-          role="dialog"
-          aria-modal="true"
-          aria-label="Street flood photo preview"
-          onClick={() => setPreviewPhoto(null)}
-          className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
-        >
-          <div
-            onClick={(e) => e.stopPropagation()}
-            className="bg-white rounded-2xl overflow-hidden max-w-2xl w-full shadow-2xl border border-slate-200"
-          >
-            <div className="px-4 py-3 flex items-center justify-between border-b border-slate-100">
-              <p className="text-sm font-bold text-slate-900 truncate">
-                {previewPhoto.title}
-              </p>
+        {/* Tap-to-Edit Helper Profile & Language Popover */}
+        {editingProfile && session && (
+          <div className="absolute top-[52px] inset-x-0 z-30 bg-white border-b border-slate-200 shadow-lg p-3 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] font-bold uppercase tracking-wide text-slate-500">
+                Helper Profile &amp; Translation Language
+              </span>
               <button
                 type="button"
-                onClick={() => setPreviewPhoto(null)}
-                className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
-                aria-label="Close photo preview"
+                onClick={() => {
+                  setNameInput(session.displayName);
+                  setEditingProfile(false);
+                }}
+                className="p-1 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"
+                aria-label="Close profile editor"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="bg-slate-950 max-h-[75vh] flex items-center justify-center">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={previewPhoto.url}
-                alt={previewPhoto.title}
-                className="max-h-[75vh] w-auto object-contain"
+
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                handleSaveDisplayName(nameInput);
+              }}
+              className="flex items-center gap-1.5"
+            >
+              <input
+                type="text"
+                value={nameInput}
+                onChange={(e) => setNameInput(e.target.value)}
+                maxLength={36}
+                placeholder="Your helper name"
+                aria-label="Helper display name"
+                className="flex-1 min-w-0 text-xs font-semibold bg-slate-50 px-3 py-2 rounded-xl border border-slate-200 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                autoFocus
               />
+              <button
+                type="submit"
+                className="inline-flex items-center gap-1 text-xs font-bold px-3 py-2 rounded-xl bg-emerald-600 text-white hover:bg-emerald-700 shrink-0"
+              >
+                <Check className="w-3.5 h-3.5" />
+                Save
+              </button>
+            </form>
+
+            <label className="flex items-center gap-2 px-3 py-2 rounded-xl bg-slate-50 border border-slate-200 text-xs font-semibold text-slate-800">
+              <Globe className="w-4 h-4 text-emerald-700 shrink-0" />
+              <span className="text-slate-500 shrink-0">Language:</span>
+              <select
+                value={session.preferredLanguage}
+                onChange={(e) => handleLanguageChange(e.target.value)}
+                className="flex-1 min-w-0 bg-transparent text-xs font-bold text-slate-900 focus:outline-none cursor-pointer"
+              >
+                {SUPPORTED_LANGUAGES.map((lang) => (
+                  <option key={lang} value={lang}>
+                    {lang}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </div>
+        )}
+
+        {/* 2. Focused Middle Viewport */}
+        <main className="flex-1 min-h-0 relative overflow-hidden">
+          {/* TAB 1: SOS FEED */}
+          {activeTab === "FEED" && (
+            <div className="h-full flex flex-col overflow-hidden">
+              {/* Sticky Filter Chips */}
+              <div
+                role="tablist"
+                aria-label="Filter nearby street reports"
+                className="shrink-0 bg-white/95 backdrop-blur border-b border-slate-200/90 px-3 py-2 flex items-center gap-1.5 overflow-x-auto"
+              >
+                {(
+                  [
+                    { id: "SOS", label: "Needs Help", count: counts.sos },
+                    { id: "ALL", label: "All Streets", count: counts.all },
+                    {
+                      id: "MOTORBIKE_IMPASSABLE",
+                      label: "Scooter Blocked",
+                      count: counts.scooterBlocked,
+                    },
+                  ] as const
+                ).map((chip) => {
+                  const active = filter === chip.id;
+                  return (
+                    <button
+                      key={chip.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={active}
+                      onClick={() => setFilter(chip.id)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition shrink-0 ${
+                        active
+                          ? "bg-slate-900 text-white border-slate-900 shadow-2xs"
+                          : "bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100"
+                      }`}
+                    >
+                      <span>{chip.label}</span>
+                      <span
+                        className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold ${
+                          active
+                            ? "bg-white/20 text-white"
+                            : chip.id === "SOS" && chip.count > 0
+                            ? "bg-red-100 text-red-700"
+                            : "bg-slate-200/80 text-slate-700"
+                        }`}
+                      >
+                        {chip.count}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {/* Scrollable Feed Cards */}
+              <div className="flex-1 min-h-0 overflow-y-auto px-3 py-3 space-y-3">
+                {loading && verifiedReports.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center space-y-2">
+                    <Loader2 className="w-6 h-6 text-emerald-600 animate-spin mx-auto" />
+                    <p className="text-xs font-semibold text-slate-700">
+                      Loading live street updates...
+                    </p>
+                  </div>
+                ) : filteredReports.length === 0 ? (
+                  <div className="bg-white rounded-2xl border border-slate-200 p-7 text-center space-y-2.5">
+                    <div className="w-10 h-10 rounded-2xl bg-emerald-50 text-emerald-700 flex items-center justify-center mx-auto">
+                      <CheckCircle2 className="w-5 h-5" />
+                    </div>
+                    <h2 className="text-sm font-bold text-slate-900">
+                      {filter === "SOS"
+                        ? "No open help requests right now"
+                        : filter === "MOTORBIKE_IMPASSABLE"
+                        ? "No streets blocked for scooters"
+                        : "All clear on nearby streets"}
+                    </h2>
+                    <p className="text-xs text-slate-600">
+                      New street flood updates and neighbour help calls appear
+                      here live.
+                    </p>
+                    {filter !== "ALL" && (
+                      <button
+                        type="button"
+                        onClick={() => setFilter("ALL")}
+                        className="inline-flex items-center gap-1.5 text-xs font-bold px-3.5 py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800 transition"
+                      >
+                        Show All Streets
+                      </button>
+                    )}
+                  </div>
+                ) : (
+                  filteredReports.map((report) => {
+                    const openSos = isOpenSos(report);
+                    const deepCaution = isDeepOrHazardous(report);
+                    const trend = getTrendBadge(report.corridorTrend);
+                    const TrendIcon = trend.Icon;
+                    const walk = getWalkBadge(
+                      report.visionAssessment.passability.pedestrian
+                    );
+                    const scooter = getScooterBadge(
+                      report.visionAssessment.passability.motorbike
+                    );
+                    const car = getCarBadge(
+                      report.visionAssessment.passability.sedan
+                    );
+                    const aidCategories = getCombinedAidCategories(report);
+                    const existingThread = myThreadByReportId.get(report.id);
+                    const threadUnread = existingThread
+                      ? getUnreadCount(existingThread.id)
+                      : 0;
+                    const isJoining = joiningReportId === report.id;
+                    const isPlaying = playingReportId === report.id;
+                    const cardError =
+                      joinError?.reportId === report.id
+                        ? joinError.message
+                        : null;
+
+                    const showLocalTranslation =
+                      Boolean(report.voiceSos?.localTranslation) &&
+                      report.voiceSos?.localTranslation.trim().toLowerCase() !==
+                        report.voiceSos?.englishTranslation
+                          .trim()
+                          .toLowerCase();
+
+                    return (
+                      <article
+                        key={report.id}
+                        className={`bg-white rounded-2xl border overflow-hidden transition ${
+                          openSos
+                            ? "border-red-200 shadow-xs"
+                            : "border-slate-200 shadow-2xs"
+                        }`}
+                      >
+                        {/* SOS Urgency Ribbon */}
+                        {openSos && (
+                          <div className="px-3 py-1.5 bg-red-50 border-b border-red-100 flex items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase tracking-wide shrink-0">
+                                <LifeBuoy className="w-3 h-3" />
+                                SOS
+                              </span>
+                              {report.voiceSos?.urgency && (
+                                <span
+                                  className={`text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full shrink-0 ${
+                                    report.voiceSos.urgency === "CRITICAL"
+                                      ? "bg-red-900 text-white"
+                                      : report.voiceSos.urgency === "HIGH"
+                                      ? "bg-orange-600 text-white"
+                                      : "bg-amber-200 text-amber-950"
+                                  }`}
+                                >
+                                  {report.voiceSos.urgency}
+                                </span>
+                              )}
+                              <span className="text-[11px] font-semibold text-red-950 truncate">
+                                {report.reporterName}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-bold text-red-700 shrink-0">
+                              {report.aidRequest.status === "DISPATCHED"
+                                ? "Dispatched"
+                                : report.aidRequest.status === "MATCHED"
+                                ? "Helper Active"
+                                : "Needs Help"}
+                            </span>
+                          </div>
+                        )}
+
+                        <div className="p-3 space-y-2.5">
+                          {/* Top Row: Thumbnail + Core Street Metrics */}
+                          <div className="flex items-start gap-2.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                if (report.imageDataUrl) {
+                                  setPreviewPhoto({
+                                    url: report.imageDataUrl,
+                                    title: `${report.publicLocation.streetName} · ${report.visionAssessment.minDepthCm}–${report.visionAssessment.maxDepthCm} cm`,
+                                  });
+                                }
+                              }}
+                              className="relative w-20 h-20 rounded-xl overflow-hidden bg-slate-100 border border-slate-200 shrink-0 group"
+                              title="Tap to enlarge street photo"
+                            >
+                              {report.imageDataUrl ? (
+                                // eslint-disable-next-line @next/next/no-img-element
+                                <img
+                                  src={report.imageDataUrl}
+                                  alt={`Flooded street near ${report.publicLocation.streetName}`}
+                                  className="w-full h-full object-cover group-hover:scale-105 transition duration-200"
+                                />
+                              ) : (
+                                <div className="w-full h-full flex flex-col items-center justify-center text-slate-400">
+                                  <Droplets className="w-5 h-5" />
+                                </div>
+                              )}
+                              <span
+                                className={`absolute bottom-1 left-1 right-1 text-center py-0.5 rounded-md text-[10px] font-extrabold leading-none shadow ${getDepthPillClasses(
+                                  report
+                                )}`}
+                              >
+                                {report.visionAssessment.minDepthCm}–
+                                {report.visionAssessment.maxDepthCm}cm
+                              </span>
+                            </button>
+
+                            <div className="flex-1 min-w-0 space-y-1.5">
+                              <div className="flex items-start justify-between gap-1.5">
+                                <h2 className="text-sm font-extrabold text-slate-900 leading-tight line-clamp-2">
+                                  {report.publicLocation.streetName}
+                                </h2>
+                                <span
+                                  className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold border shrink-0 ${trend.className}`}
+                                >
+                                  <TrendIcon className="w-3 h-3" />
+                                  {trend.label}
+                                </span>
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-1.5 text-[10px] text-slate-600">
+                                <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 font-semibold">
+                                  <Shield className="w-2.5 h-2.5" />
+                                  ~75m zone
+                                </span>
+                                <span className="font-semibold text-slate-700">
+                                  {report.visionAssessment.severityLabel}
+                                </span>
+                                <span>·</span>
+                                <span>{formatRelativeTime(report.createdAt)}</span>
+                              </div>
+
+                              {/* Compact Walk / Scooter / Car Icons */}
+                              <div className="flex flex-wrap items-center gap-1">
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${walk.className}`}
+                                >
+                                  <Footprints className="w-2.5 h-2.5 shrink-0" />
+                                  {walk.text}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${scooter.className}`}
+                                >
+                                  <Bike className="w-2.5 h-2.5 shrink-0" />
+                                  {scooter.text}
+                                </span>
+                                <span
+                                  className={`inline-flex items-center gap-1 text-[10px] font-bold px-1.5 py-0.5 rounded-md border ${car.className}`}
+                                >
+                                  <Car className="w-2.5 h-2.5 shrink-0" />
+                                  {car.text}
+                                </span>
+                                {report.visionAssessment.passability.boatOnly && (
+                                  <span className="inline-flex items-center text-[10px] font-extrabold px-1.5 py-0.5 rounded-md bg-red-600 text-white">
+                                    Boat Only
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          {/* Foreign-Language Voice SOS Translated Summary + Audio */}
+                          {report.voiceSos && (
+                            <div className="rounded-xl bg-indigo-50/90 border border-indigo-200 p-2.5 space-y-1.5">
+                              <div className="flex items-center justify-between gap-2">
+                                <div className="flex items-center gap-1.5 min-w-0">
+                                  <span className="inline-flex items-center gap-1 text-[10px] font-extrabold uppercase px-1.5 py-0.5 rounded-full bg-indigo-600 text-white shrink-0">
+                                    <Globe className="w-2.5 h-2.5" />
+                                    Voice SOS
+                                  </span>
+                                  <span className="text-[11px] font-bold text-indigo-950 truncate">
+                                    {report.voiceSos.detectedLanguage}
+                                  </span>
+                                </div>
+                                {report.voiceSos.ttsAudioDataUrl && (
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      toggleVoiceAudio(
+                                        report.id,
+                                        report.voiceSos!.ttsAudioDataUrl!
+                                      )
+                                    }
+                                    className={`inline-flex items-center gap-1 text-[11px] font-bold px-2.5 py-1 rounded-full border transition shrink-0 ${
+                                      isPlaying
+                                        ? "bg-indigo-600 text-white border-indigo-600"
+                                        : "bg-white text-indigo-800 border-indigo-200 hover:bg-indigo-100"
+                                    }`}
+                                  >
+                                    {isPlaying ? (
+                                      <>
+                                        <Square className="w-2.5 h-2.5 fill-current" />
+                                        Stop
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Volume2 className="w-3 h-3" />
+                                        Listen
+                                      </>
+                                    )}
+                                  </button>
+                                )}
+                              </div>
+
+                              <p className="text-xs font-semibold text-slate-900 leading-snug">
+                                &ldquo;{report.voiceSos.englishTranslation}&rdquo;
+                              </p>
+
+                              {showLocalTranslation && (
+                                <p className="text-[11px] font-medium text-indigo-950/90 leading-snug pt-1 border-t border-indigo-200/70">
+                                  {report.voiceSos.localLanguageName || "Local"}:{" "}
+                                  &ldquo;{report.voiceSos.localTranslation}&rdquo;
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Aid Needs & Resident Note */}
+                          {(aidCategories.length > 0 ||
+                            report.aidRequest.notes.trim().length > 0) && (
+                            <div className="space-y-1.5">
+                              {aidCategories.length > 0 && (
+                                <div className="flex flex-wrap items-center gap-1">
+                                  {aidCategories.map((cat) => {
+                                    const meta = AID_CATEGORY_META[cat];
+                                    return (
+                                      <span
+                                        key={cat}
+                                        className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${meta.className}`}
+                                      >
+                                        {meta.label}
+                                      </span>
+                                    );
+                                  })}
+                                </div>
+                              )}
+                              {report.aidRequest.notes.trim().length > 0 && (
+                                <p className="text-[11px] text-slate-700 bg-slate-50 border border-slate-200/80 rounded-xl px-2.5 py-1.5 leading-snug">
+                                  <span className="font-semibold text-slate-900">
+                                    Note:
+                                  </span>{" "}
+                                  {report.aidRequest.notes}
+                                </p>
+                              )}
+                            </div>
+                          )}
+
+                          {/* Hazards */}
+                          {report.visionAssessment.hazards.length > 0 && (
+                            <div className="flex flex-wrap items-center gap-1">
+                              <AlertTriangle className="w-3 h-3 text-amber-600 shrink-0" />
+                              {report.visionAssessment.hazards
+                                .slice(0, 3)
+                                .map((hazard) => (
+                                  <span
+                                    key={hazard}
+                                    className="text-[10px] font-medium px-1.5 py-0.5 rounded-md bg-amber-50 text-amber-950 border border-amber-200"
+                                  >
+                                    {hazard}
+                                  </span>
+                                ))}
+                            </div>
+                          )}
+
+                          {/* Calm Deep-Water Caution Pill */}
+                          {deepCaution && (
+                            <div className="rounded-xl bg-amber-50 border border-amber-300/90 px-2.5 py-2 flex items-start gap-2 text-amber-950">
+                              <ShieldAlert className="w-3.5 h-3.5 text-amber-700 shrink-0 mt-0.5" />
+                              <p className="text-[11px] font-medium leading-snug">
+                                Deep water — remote translation, upper-floor
+                                aid, or high-ground handoff only; leave water
+                                rescue to Civil Defence
+                                {report.regionalBrief?.emergencyNumber
+                                  ? ` (${report.regionalBrief.emergencyNumber})`
+                                  : ""}
+                                .
+                              </p>
+                            </div>
+                          )}
+
+                          {cardError && (
+                            <div className="rounded-xl bg-red-50 border border-red-200 px-2.5 py-1.5 text-[11px] text-red-800 font-medium">
+                              {cardError}
+                            </div>
+                          )}
+
+                          {/* Action Row: Prominent 1-Tap Connect & Help + Map Peek */}
+                          <div className="flex items-center gap-2 pt-0.5">
+                            <button
+                              type="button"
+                              disabled={isJoining || !session}
+                              onClick={() => void handleConnectAndHelp(report)}
+                              className={`flex-1 inline-flex items-center justify-center gap-1.5 px-3.5 py-2.5 rounded-xl text-xs font-extrabold transition shadow-2xs disabled:opacity-50 ${
+                                existingThread
+                                  ? "bg-slate-900 hover:bg-slate-800 text-white"
+                                  : openSos
+                                  ? "bg-emerald-600 hover:bg-emerald-700 text-white"
+                                  : "bg-emerald-50 hover:bg-emerald-100 text-emerald-900 border border-emerald-300"
+                              }`}
+                            >
+                              {isJoining ? (
+                                <>
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                  Connecting...
+                                </>
+                              ) : existingThread ? (
+                                <>
+                                  <MessageCircle className="w-3.5 h-3.5" />
+                                  Open Protected Chat
+                                  {threadUnread > 0 && (
+                                    <span className="px-1.5 py-0.5 rounded-full bg-emerald-500 text-white text-[10px] font-extrabold leading-none">
+                                      {threadUnread}
+                                    </span>
+                                  )}
+                                </>
+                              ) : (
+                                <>
+                                  <HeartHandshake className="w-3.5 h-3.5" />
+                                  {report.voiceSos ||
+                                  aidCategories.includes("TRANSLATION")
+                                    ? "Connect & Help · Translate"
+                                    : "Connect & Help"}
+                                </>
+                              )}
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedReportId(report.id);
+                                setActiveTab("MAP");
+                              }}
+                              className="p-2.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition shrink-0"
+                              title="View on street map"
+                              aria-label={`View ${report.publicLocation.streetName} on street map`}
+                            >
+                              <MapPin className="w-4 h-4" />
+                            </button>
+                          </div>
+                        </div>
+                      </article>
+                    );
+                  })
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* TAB 2: STREET MAP */}
+          {activeTab === "MAP" && (
+            <div className="h-full w-full relative overflow-hidden bg-slate-100">
+              <div className="h-full w-full [&>div]:rounded-none [&>div]:border-0">
+                <FloodGoogleMap
+                  reports={verifiedReports}
+                  usePreciseCoordinates={false}
+                  selectedReportId={selectedReportId}
+                  onSelectReport={(r) => setSelectedReportId(r.id)}
+                  heightClassName="h-full"
+                />
+              </div>
+
+              {/* Compact Top Floating Privacy & Legend Pill */}
+              <div className="absolute top-2.5 inset-x-2.5 z-10 pointer-events-none flex items-center justify-between gap-2">
+                <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/95 backdrop-blur border border-slate-200 shadow-sm text-[11px] font-bold text-slate-800">
+                  <Shield className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                  <span>~75m zones · {verifiedReports.length} streets</span>
+                </div>
+                <div className="pointer-events-auto inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-white/95 backdrop-blur border border-slate-200 shadow-sm text-[10px] font-semibold text-slate-700">
+                  <span className="w-2 h-2 rounded-full bg-sky-600" title="Shallow" />
+                  <span className="w-2 h-2 rounded-full bg-amber-500" title="Scooter Risk" />
+                  <span className="w-2 h-2 rounded-full bg-orange-600" title="Deep" />
+                  <span className="w-2 h-2 rounded-full bg-red-600" title="Critical" />
+                </div>
+              </div>
+
+              {/* Floating Bottom Overlay Card for Selected Pin */}
+              {selectedReport ? (
+                <div className="absolute bottom-3 inset-x-3 z-20 bg-white rounded-2xl border border-slate-200 shadow-xl p-3 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {isOpenSos(selectedReport) && (
+                          <span className="px-1.5 py-0.5 rounded-full bg-red-600 text-white text-[10px] font-extrabold uppercase">
+                            SOS
+                          </span>
+                        )}
+                        <h2 className="text-sm font-extrabold text-slate-900 truncate">
+                          {selectedReport.publicLocation.streetName}
+                        </h2>
+                      </div>
+                      <div className="flex items-center gap-1.5 mt-1 flex-wrap">
+                        <span
+                          className={`px-2 py-0.5 rounded-md text-[11px] font-extrabold ${getDepthPillClasses(
+                            selectedReport
+                          )}`}
+                        >
+                          {selectedReport.visionAssessment.minDepthCm}–
+                          {selectedReport.visionAssessment.maxDepthCm} cm
+                        </span>
+                        <span
+                          className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${
+                            getTrendBadge(selectedReport.corridorTrend).className
+                          }`}
+                        >
+                          {getTrendBadge(selectedReport.corridorTrend).label}
+                        </span>
+                        <span className="text-[11px] text-slate-500 font-medium">
+                          {formatRelativeTime(selectedReport.createdAt)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setSelectedReportId(null)}
+                      className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 shrink-0"
+                      aria-label="Close pin details"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {/* Needs & Voice Preview */}
+                  {(() => {
+                    const needs = getCombinedAidCategories(selectedReport);
+                    const deep = isDeepOrHazardous(selectedReport);
+                    return (
+                      <>
+                        {needs.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1">
+                            <span className="text-[10px] font-bold text-slate-500 mr-0.5">
+                              Needs:
+                            </span>
+                            {needs.map((cat) => (
+                              <span
+                                key={cat}
+                                className={`text-[10px] font-bold px-2 py-0.5 rounded-full border ${AID_CATEGORY_META[cat].className}`}
+                              >
+                                {AID_CATEGORY_META[cat].label}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        {selectedReport.voiceSos && (
+                          <p className="text-[11px] font-semibold text-indigo-950 bg-indigo-50 border border-indigo-200 rounded-xl px-2.5 py-1.5 line-clamp-2">
+                            {selectedReport.voiceSos.detectedLanguage}: &ldquo;
+                            {selectedReport.voiceSos.englishTranslation}&rdquo;
+                          </p>
+                        )}
+                        {deep && (
+                          <p className="text-[10px] font-semibold text-amber-900 bg-amber-50 border border-amber-200 rounded-lg px-2 py-1 flex items-center gap-1">
+                            <ShieldAlert className="w-3 h-3 text-amber-700 shrink-0" />
+                            Deep water — remote help or high-ground handoff only.
+                          </p>
+                        )}
+                      </>
+                    );
+                  })()}
+
+                  {joinError?.reportId === selectedReport.id && (
+                    <p className="text-[11px] text-red-700 font-semibold">
+                      {joinError.message}
+                    </p>
+                  )}
+
+                  <button
+                    type="button"
+                    disabled={joiningReportId === selectedReport.id || !session}
+                    onClick={() => void handleConnectAndHelp(selectedReport)}
+                    className="w-full inline-flex items-center justify-center gap-1.5 py-2.5 px-4 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-extrabold shadow-xs transition"
+                  >
+                    {joiningReportId === selectedReport.id ? (
+                      <>
+                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        Connecting...
+                      </>
+                    ) : myThreadByReportId.has(selectedReport.id) ? (
+                      <>
+                        <MessageCircle className="w-3.5 h-3.5" />
+                        Open Protected Chat
+                      </>
+                    ) : (
+                      <>
+                        <HeartHandshake className="w-3.5 h-3.5" />
+                        Help Neighbour
+                      </>
+                    )}
+                  </button>
+                </div>
+              ) : (
+                verifiedReports.length > 0 && (
+                  <div className="absolute bottom-3 inset-x-0 z-10 flex justify-center pointer-events-none px-3">
+                    <div className="px-3 py-1.5 rounded-full bg-slate-900/85 text-white text-[11px] font-semibold shadow-md backdrop-blur">
+                      Tap any street pin for depth, needs &amp; 1-tap help
+                    </div>
+                  </div>
+                )
+              )}
+            </div>
+          )}
+
+          {/* TAB 3: PROTECTED CHATS */}
+          {activeTab === "CHATS" && (
+            <div className="h-full flex flex-col overflow-hidden bg-slate-50">
+              {myThreads.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center p-6 text-center space-y-4">
+                  <div className="w-14 h-14 rounded-3xl bg-emerald-50 border border-emerald-200 text-emerald-700 flex items-center justify-center">
+                    <MessageCircle className="w-7 h-7" />
+                  </div>
+                  <div className="space-y-1.5 max-w-xs">
+                    <h2 className="text-base font-extrabold text-slate-900">
+                      No active neighbour chats yet
+                    </h2>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      Tap <strong>Connect &amp; Help</strong> on any street
+                      report to open a private, auto-translated chat for dry
+                      supplies, translation, or high-ground handoffs.
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab("FEED")}
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold shadow-xs transition"
+                  >
+                    <HeartHandshake className="w-4 h-4" />
+                    Browse SOS Feed
+                  </button>
+                  <div className="rounded-xl bg-emerald-950/95 text-emerald-50 px-3.5 py-2.5 max-w-xs text-left flex items-start gap-2">
+                    <Shield className="w-4 h-4 text-emerald-300 shrink-0 mt-0.5" />
+                    <p className="text-[11px] text-emerald-100/90 leading-snug">
+                      Keep help dry and safe: meet on high ground, never enter
+                      moving floodwater, and never ask for fees.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  {/* Horizontal Scrollable Thread Selector */}
+                  <div className="shrink-0 bg-white border-b border-slate-200 px-3 py-2 flex items-center gap-1.5 overflow-x-auto">
+                    {myThreads.map((thread) => {
+                      const isCurrent = activeThread?.id === thread.id;
+                      const unread = getUnreadCount(thread.id);
+                      const msgCount =
+                        (messagesByThread.get(thread.id) ?? []).length;
+
+                      return (
+                        <button
+                          key={thread.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveThreadId(thread.id);
+                            setSelectedReportId(thread.reportId);
+                          }}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition shrink-0 ${
+                            isCurrent
+                              ? "bg-emerald-600 text-white border-emerald-600 shadow-2xs"
+                              : "bg-slate-100 text-slate-800 border-slate-200 hover:bg-slate-200/80"
+                          }`}
+                        >
+                          <span className="max-w-[120px] truncate">
+                            {thread.residentName}
+                          </span>
+                          <span
+                            className={`text-[10px] font-bold px-1.5 py-0.2 rounded-full ${
+                              isCurrent
+                                ? "bg-white/20 text-white"
+                                : "bg-white text-slate-600"
+                            }`}
+                          >
+                            {getShortLangCode(thread.residentLang)}
+                          </span>
+                          {unread > 0 ? (
+                            <span className="px-1.5 py-0.2 rounded-full bg-red-600 text-white text-[10px] font-extrabold">
+                              {unread}
+                            </span>
+                          ) : msgCount > 0 ? (
+                            <span
+                              className={`text-[10px] font-semibold ${
+                                isCurrent
+                                  ? "text-emerald-100"
+                                  : "text-slate-500"
+                              }`}
+                            >
+                              {msgCount}
+                            </span>
+                          ) : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {/* Full-Focus ProtectedAidChat */}
+                  <div className="flex-1 min-h-0 overflow-y-auto p-2.5 space-y-2.5">
+                    {activeThread && session && (
+                      <ProtectedAidChat
+                        thread={activeThread}
+                        messages={messages}
+                        session={session}
+                      />
+                    )}
+                    <div className="rounded-xl bg-emerald-950 text-emerald-50 px-3 py-2 flex items-center gap-2">
+                      <Shield className="w-3.5 h-3.5 text-emerald-300 shrink-0" />
+                      <p className="text-[11px] text-emerald-100/90 leading-snug">
+                        Meet on high ground or upper floors only. Never enter
+                        moving floodwater.
+                      </p>
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+        </main>
+
+        {/* 3. Sticky Native-Style Bottom Shortcut Bar */}
+        <nav
+          aria-label="Neighbour Helper navigation"
+          className="h-16 shrink-0 bg-white border-t border-slate-200 grid grid-cols-3 z-30"
+        >
+          {/* Tab 1: SOS Feed */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("FEED")}
+            aria-current={activeTab === "FEED" ? "page" : undefined}
+            className={`relative flex flex-col items-center justify-center gap-1 transition ${
+              activeTab === "FEED"
+                ? "text-emerald-700"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            {activeTab === "FEED" && (
+              <span className="absolute top-0 inset-x-5 h-0.5 rounded-full bg-emerald-600" />
+            )}
+            <span
+              className={`relative px-3.5 py-1 rounded-full transition ${
+                activeTab === "FEED" ? "bg-emerald-50" : ""
+              }`}
+            >
+              <HeartHandshake className="w-5 h-5" />
+              {counts.sos > 0 && (
+                <span className="absolute -top-1 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-red-600 text-white text-[10px] font-extrabold flex items-center justify-center leading-none shadow-xs">
+                  {counts.sos}
+                </span>
+              )}
+            </span>
+            <span className="text-[11px] font-bold leading-none whitespace-nowrap">
+              SOS Feed
+            </span>
+          </button>
+
+          {/* Tab 2: Street Map */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("MAP")}
+            aria-current={activeTab === "MAP" ? "page" : undefined}
+            className={`relative flex flex-col items-center justify-center gap-1 transition ${
+              activeTab === "MAP"
+                ? "text-emerald-700"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            {activeTab === "MAP" && (
+              <span className="absolute top-0 inset-x-5 h-0.5 rounded-full bg-emerald-600" />
+            )}
+            <span
+              className={`relative px-3.5 py-1 rounded-full transition ${
+                activeTab === "MAP" ? "bg-emerald-50" : ""
+              }`}
+            >
+              <MapPin className="w-5 h-5" />
+              {counts.all > 0 && (
+                <span className="absolute -top-1 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-slate-800 text-white text-[10px] font-extrabold flex items-center justify-center leading-none shadow-xs">
+                  {counts.all}
+                </span>
+              )}
+            </span>
+            <span className="text-[11px] font-bold leading-none whitespace-nowrap">
+              Street Map
+            </span>
+          </button>
+
+          {/* Tab 3: Protected Chat */}
+          <button
+            type="button"
+            onClick={() => setActiveTab("CHATS")}
+            aria-current={activeTab === "CHATS" ? "page" : undefined}
+            className={`relative flex flex-col items-center justify-center gap-1 transition ${
+              activeTab === "CHATS"
+                ? "text-emerald-700"
+                : "text-slate-500 hover:text-slate-800"
+            }`}
+          >
+            {activeTab === "CHATS" && (
+              <span className="absolute top-0 inset-x-5 h-0.5 rounded-full bg-emerald-600" />
+            )}
+            <span
+              className={`relative px-3.5 py-1 rounded-full transition ${
+                activeTab === "CHATS" ? "bg-emerald-50" : ""
+              }`}
+            >
+              <MessageCircle className="w-5 h-5" />
+              {chatBadgeCount > 0 && (
+                <span
+                  className={`absolute -top-1 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full text-white text-[10px] font-extrabold flex items-center justify-center leading-none shadow-xs ${
+                    totalUnreadCount > 0 ? "bg-red-600" : "bg-emerald-600"
+                  }`}
+                >
+                  {chatBadgeCount}
+                </span>
+              )}
+            </span>
+            <span className="text-[11px] font-bold leading-none whitespace-nowrap">
+              Protected Chat
+            </span>
+          </button>
+        </nav>
+
+        {/* Lightbox Street Photo Modal */}
+        {previewPhoto && (
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-label="Street flood photo preview"
+            onClick={() => setPreviewPhoto(null)}
+            className="fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-xs flex items-center justify-center p-4"
+          >
+            <div
+              onClick={(e) => e.stopPropagation()}
+              className="bg-white rounded-2xl overflow-hidden max-w-md w-full shadow-2xl border border-slate-200"
+            >
+              <div className="px-3.5 py-2.5 flex items-center justify-between border-b border-slate-100">
+                <p className="text-xs font-bold text-slate-900 truncate">
+                  {previewPhoto.title}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setPreviewPhoto(null)}
+                  className="p-1.5 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100"
+                  aria-label="Close photo preview"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <div className="bg-slate-950 max-h-[70vh] flex items-center justify-center">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={previewPhoto.url}
+                  alt={previewPhoto.title}
+                  className="max-h-[70vh] w-auto object-contain"
+                />
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        )}
+      </div>
     </div>
   );
 }

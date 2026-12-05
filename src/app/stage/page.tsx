@@ -13,9 +13,9 @@ export default function StagePage() {
   const [reloadKey, setReloadKey] = useState(0);
 
   return (
-    <div className="min-h-screen lg:h-screen bg-slate-950 text-slate-100 flex flex-col overflow-x-hidden lg:overflow-hidden">
+    <div className="min-h-dvh lg:h-dvh bg-slate-950 text-slate-100 flex flex-col overflow-x-hidden lg:overflow-hidden">
       {/* Minimal Studio Recording Header */}
-      <header className="h-12 px-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
+      <header className="h-11 px-3 sm:px-4 bg-slate-950 border-b border-slate-800 flex items-center justify-between gap-3 shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <div className="w-7 h-7 rounded-lg bg-gradient-to-br from-sky-500 to-indigo-600 flex items-center justify-center shrink-0">
             <Radio className="w-4 h-4 text-white" />
@@ -71,16 +71,19 @@ export default function StagePage() {
         </div>
       </header>
 
-      {/* 3-Column Widescreen Studio Workspace */}
-      <main className="flex-1 min-h-0 p-3 flex flex-col lg:flex-row gap-3 lg:overflow-x-auto bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950">
-        {/* User 1: Resident / Stranded Tourist Mobile Frame (~380px) */}
-        <section className="w-full lg:w-[380px] shrink-0 flex flex-col min-h-[720px] lg:min-h-0 lg:h-full">
-          <div className="flex items-center justify-between gap-2 px-1 pb-1.5 shrink-0">
+      {/* 3-Column Widescreen Studio Workspace (Viewport-Locked at h-dvh on Desktop) */}
+      <main className="flex-1 min-h-0 p-2.5 flex flex-col lg:flex-row gap-2.5 lg:overflow-hidden bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-slate-900 via-slate-950 to-slate-950">
+        {/* Community User 1 Mobile Frame (defaults to Report tab) */}
+        <section className="w-full lg:w-[315px] xl:w-[368px] 2xl:w-[390px] shrink-0 flex flex-col h-[82dvh] lg:h-full lg:min-h-0">
+          <div className="flex items-center justify-between gap-2 px-1 pb-1 shrink-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="w-2 h-2 rounded-full bg-sky-400 shrink-0" />
               <Smartphone className="w-3.5 h-3.5 text-sky-400 shrink-0" />
-              <h2 className="text-xs font-bold text-slate-100 truncate">
-                User 1: Resident / Stranded Tourist (/)
+              <h2
+                title="Community User 1 — Report / Request / Help (/?frame=user1)"
+                className="text-[11px] font-bold text-slate-100 truncate"
+              >
+                Community User 1 — Report / Request / Help (/?frame=user1)
               </h2>
             </div>
             <a
@@ -93,31 +96,34 @@ export default function StagePage() {
             </a>
           </div>
 
-          <div className="flex-1 min-h-0 rounded-[28px] p-2 bg-slate-900 border-2 border-slate-700/90 shadow-2xl shadow-black/60 flex flex-col">
+          <div className="flex-1 min-h-0 rounded-[26px] p-1.5 bg-slate-900 border-2 border-slate-700/90 shadow-2xl shadow-black/60 flex flex-col">
             {/* Subtle Phone Notch Bar */}
-            <div className="h-4 flex items-center justify-center shrink-0 mb-1">
-              <div className="w-20 h-1.5 rounded-full bg-slate-800" />
+            <div className="h-3.5 flex items-center justify-center shrink-0 mb-1">
+              <div className="w-16 h-1.5 rounded-full bg-slate-800" />
             </div>
-            <div className="flex-1 min-h-0 rounded-[20px] overflow-hidden bg-white border border-slate-800">
+            <div className="flex-1 min-h-0 rounded-[18px] overflow-hidden bg-white border border-slate-800">
               <iframe
-                key={`resident-${reloadKey}`}
-                src="/?frame=resident"
-                title="User 1: Resident / Stranded Tourist (/)"
+                key={`user1-${reloadKey}`}
+                src="/?frame=user1"
+                title="Community User 1 — Report / Request / Help (/?frame=user1)"
                 allow="geolocation; microphone; camera; clipboard-write"
-                className="w-full h-full border-0"
+                className="block w-full h-full border-0"
               />
             </div>
           </div>
         </section>
 
-        {/* User 2: Nearby Neighbour Helper Mobile Frame (~380px) */}
-        <section className="w-full lg:w-[380px] shrink-0 flex flex-col min-h-[720px] lg:min-h-0 lg:h-full">
-          <div className="flex items-center justify-between gap-2 px-1 pb-1.5 shrink-0">
+        {/* Community User 2 Mobile Frame (defaults to Help Nearby tab) */}
+        <section className="w-full lg:w-[315px] xl:w-[368px] 2xl:w-[390px] shrink-0 flex flex-col h-[82dvh] lg:h-full lg:min-h-0">
+          <div className="flex items-center justify-between gap-2 px-1 pb-1 shrink-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" />
               <Smartphone className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
-              <h2 className="text-xs font-bold text-slate-100 truncate">
-                User 2: Nearby Neighbour Helper (/neighbor)
+              <h2
+                title="Community User 2 — Report / Request / Help (/neighbor?frame=user2)"
+                className="text-[11px] font-bold text-slate-100 truncate"
+              >
+                Community User 2 — Report / Request / Help (/neighbor?frame=user2)
               </h2>
             </div>
             <a
@@ -130,26 +136,26 @@ export default function StagePage() {
             </a>
           </div>
 
-          <div className="flex-1 min-h-0 rounded-[28px] p-2 bg-slate-900 border-2 border-slate-700/90 shadow-2xl shadow-black/60 flex flex-col">
+          <div className="flex-1 min-h-0 rounded-[26px] p-1.5 bg-slate-900 border-2 border-slate-700/90 shadow-2xl shadow-black/60 flex flex-col">
             {/* Subtle Phone Notch Bar */}
-            <div className="h-4 flex items-center justify-center shrink-0 mb-1">
-              <div className="w-20 h-1.5 rounded-full bg-slate-800" />
+            <div className="h-3.5 flex items-center justify-center shrink-0 mb-1">
+              <div className="w-16 h-1.5 rounded-full bg-slate-800" />
             </div>
-            <div className="flex-1 min-h-0 rounded-[20px] overflow-hidden bg-white border border-slate-800">
+            <div className="flex-1 min-h-0 rounded-[18px] overflow-hidden bg-white border border-slate-800">
               <iframe
-                key={`neighbor-${reloadKey}`}
-                src="/neighbor?frame=neighbor"
-                title="User 2: Nearby Neighbour Helper (/neighbor)"
+                key={`user2-${reloadKey}`}
+                src="/neighbor?frame=user2"
+                title="Community User 2 — Report / Request / Help (/neighbor?frame=user2)"
                 allow="geolocation; microphone; camera; clipboard-write"
-                className="w-full h-full border-0"
+                className="block w-full h-full border-0"
               />
             </div>
           </div>
         </section>
 
         {/* User 3: Council Command & Gemini X-Ray Widescreen Monitor Frame */}
-        <section className="flex-1 min-w-0 lg:min-w-[560px] flex flex-col min-h-[760px] lg:min-h-0 lg:h-full">
-          <div className="flex items-center justify-between gap-2 px-1 pb-1.5 shrink-0">
+        <section className="flex-1 min-w-0 flex flex-col h-[84dvh] lg:h-full lg:min-h-0">
+          <div className="flex items-center justify-between gap-2 px-1 pb-1 shrink-0">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="w-2 h-2 rounded-full bg-fuchsia-400 shrink-0" />
               <Monitor className="w-3.5 h-3.5 text-fuchsia-400 shrink-0" />
@@ -169,16 +175,16 @@ export default function StagePage() {
 
           <div className="flex-1 min-h-0 rounded-2xl p-1.5 bg-slate-900 border-2 border-slate-700/90 shadow-2xl shadow-black/60 flex flex-col">
             {/* Subtle Desktop Monitor Chrome */}
-            <div className="h-5 px-2.5 flex items-center justify-between shrink-0 mb-1">
+            <div className="h-4 px-2 flex items-center justify-between shrink-0 mb-1">
               <div className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-full bg-rose-500/80" />
-                <span className="w-2.5 h-2.5 rounded-full bg-amber-400/80" />
-                <span className="w-2.5 h-2.5 rounded-full bg-emerald-400/80" />
+                <span className="w-2 h-2 rounded-full bg-rose-500/80" />
+                <span className="w-2 h-2 rounded-full bg-amber-400/80" />
+                <span className="w-2 h-2 rounded-full bg-emerald-400/80" />
               </div>
-              <span className="text-[10px] font-mono text-slate-400">
+              <span className="text-[10px] font-mono text-slate-400 truncate">
                 floodly.local/ops · Municipal EOC
               </span>
-              <span className="w-10" />
+              <span className="w-8" />
             </div>
             <div className="flex-1 min-h-0 rounded-xl overflow-hidden bg-slate-100 border border-slate-800">
               <iframe
@@ -186,7 +192,7 @@ export default function StagePage() {
                 src="/ops?frame=ops"
                 title="User 3: Council Command & Gemini X-Ray (/ops)"
                 allow="geolocation; microphone; camera; clipboard-write"
-                className="w-full h-full border-0"
+                className="block w-full h-full border-0"
               />
             </div>
           </div>
