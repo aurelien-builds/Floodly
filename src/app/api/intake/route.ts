@@ -54,7 +54,9 @@ export async function POST(req: Request) {
     const lng = Number.isFinite(body.lng) ? body.lng : 103.8318;
     const region = detectSeaRegion(lat, lng);
     const img = stripDataUrlPrefix(body.imageDataUrl);
-    const aud = body.audioDataUrl ? stripDataUrlPrefix(body.audioDataUrl) : null;
+    const parsedAud = body.audioDataUrl ? stripDataUrlPrefix(body.audioDataUrl) : null;
+    const aud =
+      parsedAud && parsedAud.base64 && parsedAud.base64.length >= 16 ? parsedAud : null;
 
     // Run Gemini Vision, Gemini Decisions Upload Gate, and Gemini Audio SOS IN PARALLEL (<3s target)
     const [safetyRes, visionRes, voiceRes] = await Promise.all([

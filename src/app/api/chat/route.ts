@@ -94,7 +94,11 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Chat thread not found" }, { status: 404 });
       }
 
-      if ((!body.text || body.text.trim().length === 0) && !body.audioDataUrl) {
+      const parsedAud = body.audioDataUrl ? stripDataUrlPrefix(body.audioDataUrl) : null;
+      const aud =
+        parsedAud && parsedAud.base64 && parsedAud.base64.length >= 16 ? parsedAud : null;
+
+      if ((!body.text || body.text.trim().length === 0) && !aud) {
         return NextResponse.json(
           { error: "Message text or voice recording is required." },
           { status: 400 }
@@ -103,8 +107,6 @@ export async function POST(req: Request) {
 
       const targetLang =
         body.senderRole === "RESIDENT" ? thread.helperLang : thread.residentLang;
-
-      const aud = body.audioDataUrl ? stripDataUrlPrefix(body.audioDataUrl) : null;
 
       const vetted = await vetAndTranslateNeighborMessage({
         text: body.text,

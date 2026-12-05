@@ -20,12 +20,25 @@ export function stripDataUrlPrefix(dataUrl: string): {
   base64: string;
   mimeType: string;
 } {
-  const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/);
-  if (match) {
-    const rawMime = match[1].split(";")[0].trim();
-    return { mimeType: rawMime, base64: match[2] };
+  const trimmed = dataUrl.trim();
+  if (trimmed.startsWith("data:")) {
+    const commaIdx = trimmed.indexOf(",");
+    if (commaIdx !== -1) {
+      const header = trimmed.slice(5, commaIdx);
+      const rawMime = header.split(";")[0].trim() || "application/octet-stream";
+      const base64 = trimmed.slice(commaIdx + 1).replace(/\s+/g, "");
+      return { mimeType: rawMime, base64 };
+    }
   }
-  return { mimeType: "image/jpeg", base64: dataUrl };
+  return { mimeType: "image/jpeg", base64: trimmed.replace(/\s+/g, "") };
+}
+
+function normalizeAudioMimeType(mimeType?: string): string {
+  const clean = (mimeType ?? "").split(";")[0].trim().toLowerCase();
+  if (!clean || clean === "video/webm" || clean === "application/octet-stream") {
+    return "audio/webm";
+  }
+  return clean;
 }
 
 function getBetaClient(): GoogleGenAI {
@@ -475,18 +488,21 @@ export async function processMultilingualVoiceSos(params: {
     ],
   };
 
+  const hasValidAudio = Boolean(
+    params.audioBase64 && params.audioBase64.length > 16 && params.audioMimeType
+  );
   const inputParts: Array<Record<string, unknown>> = [];
-  if (params.audioBase64 && params.audioMimeType) {
+  if (hasValidAudio && params.audioBase64 && params.audioMimeType) {
     inputParts.push({
       type: "audio",
-      mime_type: params.audioMimeType,
+      mime_type: normalizeAudioMimeType(params.audioMimeType),
       data: params.audioBase64,
     });
   }
   inputParts.push({
     type: "text",
     text: `You are Floodly's Multilingual Emergency Voice Bridge in Southeast Asia.
-Process this flood report ${params.audioBase64 ? "voice recording" : "message"}${
+Process this flood report ${hasValidAudio ? "voice recording" : "message"}${
       params.textFallback ? ` (Note: "${params.textFallback}")` : ""
     }.
 1. Transcribe accurately in the speaker's language.
@@ -574,13 +590,20 @@ export async function vetAndTranslateNeighborMessage(params: {
   const betaClient = getBetaClient();
   const stdClient = getStandardClient();
 
+  const hasValidAudio = Boolean(
+    params.audioBase64 && params.audioBase64.length > 16 && params.audioMimeType
+  );
+  const normalizedAudioMime = hasValidAudio
+    ? normalizeAudioMimeType(params.audioMimeType)
+    : undefined;
+
   const translatePromise = (async () => {
     const t0 = Date.now();
     const inputParts: Array<Record<string, unknown>> = [];
-    if (params.audioBase64 && params.audioMimeType) {
+    if (hasValidAudio && params.audioBase64 && normalizedAudioMime) {
       inputParts.push({
         type: "audio",
-        mime_type: params.audioMimeType,
+        mime_type: normalizedAudioMime,
         data: params.audioBase64,
       });
     }
@@ -630,11 +653,11 @@ Keep the exact meaning so safety vetting is accurate.`,
 
   // If text is already provided, run Gemini Decisions in parallel right away; if audio-only, run Decisions on audio+text
   const decisionInputBlocks: Array<Record<string, unknown>> = [];
-  if (params.audioBase64 && params.audioMimeType) {
+  if (hasValidAudio && params.audioBase64 && normalizedAudioMime) {
     decisionInputBlocks.push({
       type: "audio",
       data: params.audioBase64,
-      mime_type: params.audioMimeType,
+      mime_type: normalizedAudioMime,
     });
   }
   if (params.text && params.text.trim().length > 0) {
@@ -736,7 +759,7 @@ Keep the exact meaning so safety vetting is accurate.`,
 
   let ttsAudioDataUrl: string | null = null;
   let ttsLatency = 0;
-  if (passed && (params.generateTts || Boolean(params.audioBase64))) {
+  if (passed && (params.generateTts || hasValidAudio)) {
     const ttsRes = await synthesizeSpokenGuidanceTTS(tr.translatedText);
     ttsAudioDataUrl = ttsRes.audioDataUrl;
     ttsLatency = ttsRes.latencyMs;
