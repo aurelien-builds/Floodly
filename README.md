@@ -1,5 +1,12 @@
 # Floodly — Street-Level Flood Intelligence & Safe Community Aid
 
+## Live Demo (Google Cloud Run — Singapore `asia-southeast1`)
+
+- **Live Community Mobile App:** [https://floodly-386581164219.asia-southeast1.run.app](https://floodly-386581164219.asia-southeast1.run.app)
+- **3-User Stage Presenter (Best for Judges):** [https://floodly-386581164219.asia-southeast1.run.app/stage](https://floodly-386581164219.asia-southeast1.run.app/stage)
+- **Council Command & Gemini X-Ray:** [https://floodly-386581164219.asia-southeast1.run.app/ops](https://floodly-386581164219.asia-southeast1.run.app/ops)
+- **Community Helper (`Help Nearby`):** [https://floodly-386581164219.asia-southeast1.run.app/neighbor](https://floodly-386581164219.asia-southeast1.run.app/neighbor)
+
 > **BuildLah Hackathon** · Turning Southeast Asia's social-media flood-photo reflex into verified centimetre-range street passability, multilingual tourist Voice SOS, Gemini Decisions safety-vetted neighbour coordination, and municipal corridor triage.
 
 ---
@@ -19,16 +26,16 @@
 
 ## Routes & 1-Laptop Multi-User Live Demo
 
-Each tab uses isolated `sessionStorage` identity so **3 browser tabs on 1 laptop** act as **3 independent live users** simultaneously:
+Each tab uses isolated `sessionStorage` identity so **3 browser tabs on 1 laptop** act as **3 independent live users** simultaneously. The app boots pre-loaded with the **Bangkok 15-Scenario Demo Pack** (Thai, English, and French Voice SOS recordings, real SEA flood imagery across 25 cm–150 cm depths, bilingual aid threads, and live Gemini X-Ray traces):
 
-- **`/` — Resident / Stranded Tourist** *(Clean, zero-jargon mobile UI)*
-  Snap or select a street flood photo, speak a foreign-language Voice SOS, answer a 1-tap anchor check if water is murky, view SEA Motorbike/Car passability + Reporter Life-Safety alerts, export a **1-Tap Verified Social Flood Card**, copy a **1-Tap Regional Civic Brief**, and open Protected Chat.
-- **`/neighbor` — Nearby Neighbour Helper** *(Clean mobile community UI)*
-  View nearby fuzzed street pins & open SOS requests, connect in 1 tap, and coordinate in the **Protected Multilingual Voice & Text Chat** (test sending `"Pay me $50 first"` to watch `gemini-decision-1` block extortion live).
+- **`/` — Unified 5-Tab Community Mobile App** *(Opens on `Report`)*
+  Single clean mobile bottom-nav app combining **Report**, **Status**, **Map**, **Help Nearby**, and **Chats**. Snap or pick a Bangkok 15-scenario street flood photo + multilingual Voice SOS, answer a 1-tap anchor check when water is murky, view SEA Motorbike/Car passability + Reporter Life-Safety alerts, export a **1-Tap Verified Social Flood Card**, copy a **1-Tap Regional Civic Brief**, and coordinate in Protected Chat.
+- **`/neighbor` — Community Helper (`Help Nearby`)** *(Opens the unified 5-tab app directly on `Help Nearby`)*
+  Browse nearby fuzzed street pins & open SOS requests, connect in 1 tap, and coordinate in the **Protected Multilingual Voice & Text Chat** (test sending `"Pay me $50 first"` to watch `gemini-decision-1` block extortion live).
 - **`/ops` — Council Command & Safety X-Ray** *(Widescreen municipal console)*
-  Monitor street corridor trends (`↑ Rising` / `→ Stable` / `↓ Receding`), dispatch municipal teams, inspect the live **Gemini Agent & Decisions X-Ray Drawer**, and click **Reset Demo Map** between video takes.
-- **`/stage` — Widescreen Video Presenter Frame**
-  Embeds Phone 1 (`/`), Phone 2 (`/neighbor`), and Council Ops (`/ops`) side-by-side on one screen for seamless single-take hackathon video recording.
+  Monitor Bangkok street corridor trends (`↑ Rising` / `→ Stable` / `↓ Receding`), dispatch municipal teams, inspect the live **Gemini Agent & Decisions X-Ray Drawer**, and click **Reset Demo Map** between video takes.
+- **`/stage` — 3-User Widescreen Stage Presenter** *(Best for Judges & Recording)*
+  Embeds Phone 1 (`/`), Phone 2 (`/neighbor`), and Council Ops (`/ops`) side-by-side on one screen for instant live evaluation or single-take hackathon demos.
 
 ---
 
