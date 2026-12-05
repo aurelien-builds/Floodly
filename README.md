@@ -1,11 +1,14 @@
 # Floodly — Street-Level Flood Intelligence & Safe Community Aid
 
-## Live Demo (Google Cloud Run — Singapore `asia-southeast1`)
+> **Floodly v1.2.0 is LIVE on Google Cloud Run (Singapore — `asia-southeast1`)!**
 
-- **Live Community Mobile App:** [https://floodly-386581164219.asia-southeast1.run.app](https://floodly-386581164219.asia-southeast1.run.app)
-- **3-User Stage Presenter (Best for Judges):** [https://floodly-386581164219.asia-southeast1.run.app/stage](https://floodly-386581164219.asia-southeast1.run.app/stage)
-- **Council Command & Gemini X-Ray:** [https://floodly-386581164219.asia-southeast1.run.app/ops](https://floodly-386581164219.asia-southeast1.run.app/ops)
-- **Community Helper (`Help Nearby`):** [https://floodly-386581164219.asia-southeast1.run.app/neighbor](https://floodly-386581164219.asia-southeast1.run.app/neighbor)
+### Live Public HTTPS URLs (Ready for Phones, Laptop & Judges!)
+- **Community Mobile App (HTTPS unlocks phone GPS & Mic!):** https://floodly-386581164219.asia-southeast1.run.app
+- **Single-Screen 3-User Stage Studio:** https://floodly-386581164219.asia-southeast1.run.app/stage
+- **Council Command & Gemini X-Ray:** https://floodly-386581164219.asia-southeast1.run.app/ops
+- **Community Helper Entry (`Help Nearby` default):** https://floodly-386581164219.asia-southeast1.run.app/neighbor
+
+---
 
 > **BuildLah Hackathon** · Turning Southeast Asia's social-media flood-photo reflex into verified centimetre-range street passability, multilingual tourist Voice SOS, Gemini Decisions safety-vetted neighbour coordination, and municipal corridor triage.
 
