@@ -1,0 +1,24 @@
+# Version control & local secrets (NEVER upload!)
+.git/
+.gitignore
+.env
+.env*
+
+# Local runtime & build artifacts
+.data/
+.next/
+out/
+node_modules/
+*.tsbuildinfo
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.DS_Store
+Thumbs.db
+
+# Raw demo/recording media & docs (public/demo-scenarios/ IS kept!)
+demo/
+docs/
+flood-audio/
+flood-images/
+floodly_blueprint_neon.md
