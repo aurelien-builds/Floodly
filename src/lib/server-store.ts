@@ -18,13 +18,14 @@ interface StoreShape {
   explicitlyCleared?: boolean;
 }
 
-const DATA_DIR = path.join(process.cwd(), ".data");
+const DATA_DIR = process.env.VERCEL ? "/tmp/.data" : path.join(process.cwd(), ".data");
 const STORE_PATH = path.join(DATA_DIR, "floodly-live.json");
 
 type Listener = (snapshot: FloodlySnapshot) => void;
 
 const globalForStore = globalThis as unknown as {
   __floodlyListeners?: Set<Listener>;
+  __floodlyMemStore?: StoreShape;
 };
 
 if (!globalForStore.__floodlyListeners) {
@@ -53,6 +54,16 @@ function getSeededStore(): StoreShape {
 }
 
 function readDiskStore(): StoreShape {
+  if (globalForStore.__floodlyMemStore) {
+    const mem = globalForStore.__floodlyMemStore;
+    if (mem.reports.length === 0 && !mem.explicitlyCleared) {
+      const seeded = getSeededStore();
+      writeDiskStore(seeded);
+      return seeded;
+    }
+    return mem;
+  }
+
   try {
     if (!fs.existsSync(STORE_PATH)) {
       const seeded = getSeededStore();
@@ -68,13 +79,15 @@ function readDiskStore(): StoreShape {
       writeDiskStore(seeded);
       return seeded;
     }
-    return {
+    const loaded: StoreShape = {
       reports,
       threads: Array.isArray(parsed.threads) ? parsed.threads : [],
       messages: Array.isArray(parsed.messages) ? parsed.messages : [],
       traces: Array.isArray(parsed.traces) ? parsed.traces : [],
       explicitlyCleared,
     };
+    globalForStore.__floodlyMemStore = loaded;
+    return loaded;
   } catch {
     const seeded = getSeededStore();
     writeDiskStore(seeded);
@@ -83,13 +96,14 @@ function readDiskStore(): StoreShape {
 }
 
 function writeDiskStore(data: StoreShape): void {
+  globalForStore.__floodlyMemStore = data;
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
     }
     fs.writeFileSync(STORE_PATH, JSON.stringify(data, null, 2), "utf-8");
   } catch (err) {
-    console.error("Failed writing store:", err);
+    console.warn("Disk store write skipped (using in-memory store):", err);
   }
 }
 

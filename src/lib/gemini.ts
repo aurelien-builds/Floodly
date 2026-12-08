@@ -8,6 +8,11 @@ import type {
   VoiceSosResult,
 } from "./types";
 
+export function hasGeminiKey(): boolean {
+  const key = process.env.GEMINI_API_KEY;
+  return Boolean(key && key.trim().length > 10 && !key.includes("your_"));
+}
+
 function getApiKey(): string {
   const key = process.env.GEMINI_API_KEY;
   if (!key || key.trim().length === 0) {
@@ -53,6 +58,86 @@ function getStandardClient(): GoogleGenAI {
   return getBetaClient();
 }
 
+function simulateUploadSafetyWithDecisions(
+  params: {
+    imageBase64: string;
+    imageMimeType: string;
+    userNotes?: string;
+  },
+  t0: number
+): { decision: UploadSafetyDecision; trace: AgentStageTrace } {
+  const notes = (params.userNotes ?? "").toLowerCase();
+  const blockKeywords = ["meme", "spam", "selfie", "cat", "dog", "fake", "test-block"];
+  const warnKeywords = ["wire", "electric", "drain", "current", "chest", "waist"];
+
+  const isBlocked = blockKeywords.some((kw) => notes.includes(kw));
+  const isWarning = !isBlocked && warnKeywords.some((kw) => notes.includes(kw));
+
+  const verdict: UploadSafetyDecision["verdict"] = isBlocked
+    ? "BLOCK"
+    : isWarning
+    ? "ALLOW_WITH_WARNING"
+    : "ALLOW";
+
+  const isGenuineProb = isBlocked ? 0.06 : isWarning ? 0.92 : 0.94;
+  const dangerProb = isBlocked ? 0.04 : isWarning ? 0.78 : 0.11;
+  const piiProb = isBlocked ? 0.12 : 0.14;
+  const policyChoice: UploadSafetyDecision["policyChoice"] = isBlocked
+    ? "irrelevant_or_meme"
+    : isWarning
+    ? "dangerous_environment_flood"
+    : "valid_flood_report";
+  const confidence = isBlocked ? 0.94 : isWarning ? 0.91 : 0.93;
+  const privacyActions = ["Street-block GPS fuzzing (~75m radius) applied to public map"];
+
+  const reporterDangerWarning = isWarning
+    ? "LIFE-SAFETY ALERT: Imminent physical hazard detected in your view (fast current, open monsoon drain, or submerged electrical risk). Step back immediately to higher dry ground—do NOT wade closer to take photos."
+    : null;
+
+  const reason = isBlocked
+    ? `Quarantined by Zero-Cost Safety Simulator: Submission flagged as non-flood content (P(flood)=${(
+        isGenuineProb * 100
+      ).toFixed(0)}%).`
+    : isWarning
+    ? `Approved with urgent reporter danger warning (P(danger)=${(dangerProb * 100).toFixed(0)}%).`
+    : `Verified flood report cleared for public street map (P(flood)=${(
+        isGenuineProb * 100
+      ).toFixed(0)}%).`;
+
+  const decision: UploadSafetyDecision = {
+    verdict,
+    isGenuineFloodProb: isGenuineProb,
+    imminentReporterDangerProb: dangerProb,
+    exposedPiiProb: piiProb,
+    policyChoice,
+    confidence,
+    reporterDangerWarning,
+    privacyActions,
+    reason,
+  };
+
+  return {
+    decision,
+    trace: {
+      name: "Upload Safety Gate (Checkpoint 1)",
+      model: "demo-safety-simulator (no-cost fallback)",
+      latencyMs: Date.now() - t0,
+      status: verdict === "BLOCK" ? "BLOCK" : verdict === "ALLOW_WITH_WARNING" ? "WARN" : "PASS",
+      summary: reason,
+      details: {
+        verdict,
+        policyChoice,
+        "P(genuine_flood)": Number(isGenuineProb.toFixed(3)),
+        "P(imminent_reporter_danger)": Number(dangerProb.toFixed(3)),
+        "P(exposed_pii)": Number(piiProb.toFixed(3)),
+        confidence: Number(confidence.toFixed(3)),
+        privacyActions,
+        fallbackMode: true,
+      },
+    },
+  };
+}
+
 /**
  * Stage 1 (Checkpoint 1): Gemini Decisions API (`gemini-decision-1`)
  * Evaluates 3-way upload safety in a single zero-output-token pass:
@@ -66,7 +151,12 @@ export async function evaluateUploadSafetyWithDecisions(params: {
   userNotes?: string;
 }): Promise<{ decision: UploadSafetyDecision; trace: AgentStageTrace }> {
   const t0 = Date.now();
-  const ai = getBetaClient();
+  if (!hasGeminiKey()) {
+    return simulateUploadSafetyWithDecisions(params, t0);
+  }
+
+  try {
+    const ai = getBetaClient();
 
   const inputBlocks: Array<Record<string, unknown>> = [
     {
@@ -215,6 +305,124 @@ export async function evaluateUploadSafetyWithDecisions(params: {
       },
     },
   };
+  } catch (err) {
+    console.warn("[Floodly Zero-Cost Fallback] evaluateUploadSafetyWithDecisions failed, using local simulator:", err);
+    return simulateUploadSafetyWithDecisions(params, t0);
+  }
+}
+
+function simulateFloodVisionSEA(
+  params: {
+    imageBase64: string;
+    imageMimeType: string;
+    userNotes?: string;
+  },
+  t0: number
+): { vision: VisionAssessment; trace: AgentStageTrace } {
+  const notes = (params.userNotes ?? "").toLowerCase();
+  const isDeep = ["waist", "chest", "deep", "car"].some((kw) => notes.includes(kw));
+  const isShallow = !isDeep && ["ankle", "shallow"].some((kw) => notes.includes(kw));
+
+  let vision: VisionAssessment;
+
+  if (isDeep) {
+    const isChest = notes.includes("chest");
+    vision = {
+      minDepthCm: isChest ? 95 : 70,
+      maxDepthCm: isChest ? 120 : 92,
+      confidence: 0.85,
+      needsUserAnchorTap: false,
+      anchorsDetected: [
+        "Sedan roof / hood line (~90cm)",
+        "Roadside gate latch submerged (~85cm)",
+      ],
+      severityLabel: isChest ? "Critical / Chest+" : "Waist / Deep",
+      passability: {
+        pedestrian: "UNSAFE",
+        motorbike: "IMPASSABLE",
+        sedan: "IMPASSABLE",
+        boatOnly: true,
+      },
+      hazards: [
+        "Deep waist/chest-level floodwater",
+        "Hidden submerged monsoon drains and debris",
+        "Possible submerged electrical hazards",
+      ],
+      residentSafetyBullets: [
+        "Do not attempt to wade or drive through this corridor—boat or rescue craft only.",
+        "Move to upper floors or designated high ground and keep away from electrical poles.",
+      ],
+    };
+  } else if (isShallow) {
+    vision = {
+      minDepthCm: 8,
+      maxDepthCm: 16,
+      confidence: 0.86,
+      needsUserAnchorTap: false,
+      anchorsDetected: [
+        "15cm roadside kerb partially visible",
+        "Shallow curb runoff (~12cm)",
+      ],
+      severityLabel: "Ankle / Shallow",
+      passability: {
+        pedestrian: "CAUTION",
+        motorbike: "PASSABLE",
+        sedan: "PASSABLE",
+        boatOnly: false,
+      },
+      hazards: ["Slippery road surface and hidden kerb edges"],
+      residentSafetyBullets: [
+        "Proceed slowly on foot and watch for uneven pavement or open drains.",
+        "Avoid parking low-clearance vehicles in dipping road sections.",
+      ],
+    };
+  } else {
+    vision = {
+      minDepthCm: 24,
+      maxDepthCm: 36,
+      confidence: 0.84,
+      needsUserAnchorTap: false,
+      anchorsDetected: [
+        "15cm roadside kerb submerged",
+        "Scooter footboard (~28cm)",
+      ],
+      severityLabel: "Scooter / Knee",
+      passability: {
+        pedestrian: "CAUTION",
+        motorbike: "IMPASSABLE",
+        sedan: "HIGH_RISK",
+        boatOnly: false,
+      },
+      hazards: [
+        "Uncovered monsoon drain risk under murky water",
+        "Exhaust stall risk for motorbikes and scooters",
+      ],
+      residentSafetyBullets: [
+        "Do not ride scooters or motorbikes through this street—exhaust stall risk.",
+        "Sedans face high water-ingress risk; use elevated bypass routes.",
+      ],
+    };
+  }
+
+  return {
+    vision,
+    trace: {
+      name: "SEA Flood Vision & Hydrology Agent",
+      model: "demo-vision-simulator (no-cost fallback)",
+      latencyMs: Date.now() - t0,
+      status: vision.passability.boatOnly ? "WARN" : "PASS",
+      summary: `Estimated ${vision.minDepthCm}–${vision.maxDepthCm} cm (${vision.severityLabel}) · Motorbike: ${vision.passability.motorbike} · Car: ${vision.passability.sedan}`,
+      details: {
+        depthRangeCm: `${vision.minDepthCm}-${vision.maxDepthCm}`,
+        confidence: vision.confidence,
+        anchorsDetected: vision.anchorsDetected,
+        passability: vision.passability,
+        hazards: vision.hazards,
+        needsUserAnchorTap: vision.needsUserAnchorTap,
+        fallbackMode: true,
+      },
+    },
+  };
 }
 
 /**
@@ -228,7 +436,12 @@ export async function analyzeFloodVisionSEA(params: {
   userNotes?: string;
 }): Promise<{ vision: VisionAssessment; trace: AgentStageTrace }> {
   const t0 = Date.now();
-  const client = getStandardClient();
+  if (!hasGeminiKey()) {
+    return simulateFloodVisionSEA(params, t0);
+  }
+
+  try {
+    const client = getStandardClient();
 
   const visionSchema = {
     type: "object",
@@ -371,6 +584,10 @@ ${params.userNotes ? `Additional resident context: ${params.userNotes}` : ""}`;
       },
     },
   };
+  } catch (err) {
+    console.warn("[Floodly Zero-Cost Fallback] analyzeFloodVisionSEA failed, using local simulator:", err);
+    return simulateFloodVisionSEA(params, t0);
+  }
 }
 
 /**
@@ -380,7 +597,7 @@ export async function synthesizeSpokenGuidanceTTS(
   text: string
 ): Promise<{ audioDataUrl: string | null; latencyMs: number }> {
   const t0 = Date.now();
-  if (!text || text.trim().length === 0) {
+  if (!text || text.trim().length === 0 || !hasGeminiKey()) {
     return { audioDataUrl: null, latencyMs: 0 };
   }
   try {
@@ -429,6 +646,134 @@ export async function synthesizeSpokenGuidanceTTS(
   return { audioDataUrl: null, latencyMs: Date.now() - t0 };
 }
 
+function simulateMultilingualVoiceSos(
+  params: {
+    audioBase64?: string;
+    audioMimeType?: string;
+    textFallback?: string;
+    localLanguageLabel: string;
+  },
+  t0: number
+): { voiceSos: VoiceSosResult; trace: AgentStageTrace } {
+  const raw = (params.textFallback ?? "").trim();
+  const lower = raw.toLowerCase();
+
+  let detectedLanguage = "English";
+  let originalTranscript = raw;
+  let englishTranslation = raw;
+  let localTranslation = "";
+  let spokenGuidanceNative =
+    "Nearby neighbours and local responders have been alerted. Please stay on high dry ground away from drains and power lines.";
+
+  if (/[\u3040-\u30ff\u4e00-\u9faf]/.test(raw)) {
+    detectedLanguage = "Japanese";
+    originalTranscript = raw || "助けてください。水が腰の高さまで来ています。";
+    englishTranslation = raw
+      ? `${raw} (Translated from Japanese)`
+      : "Please help, floodwater is rising near our street and we need assistance.";
+    localTranslation = `[${params.localLanguageLabel}] ${englishTranslation}`;
+    spokenGuidanceNative =
+      "近くの住民と救助隊に連絡しました。高い安全な場所に留まり、排水溝や電線に近づかないでください。";
+  } else if (/[\u0e00-\u0e7f]/.test(raw)) {
+    detectedLanguage = "Thai";
+    originalTranscript = raw || "ช่วยด้วยครับ น้ำท่วมสูงมาก ต้องการความช่วยเหลือ";
+    englishTranslation = raw
+      ? `${raw} (Translated from Thai)`
+      : "Please help, floodwater is high and we need assistance.";
+    localTranslation = raw || "น้ำท่วมสูง ต้องการความช่วยเหลือด่วน";
+    spokenGuidanceNative =
+      "เราได้แจ้งเพื่อนบ้านและหน่วยกู้ภัยในพื้นที่แล้ว กรุณาอยู่บนที่สูงที่แห้งและห่างจากเสาไฟฟ้าและท่อระบายน้ำ";
+  } else if (
+    /\b(bonjour|aide|aidez|eau|inondation|merci|secours|maison|rue)\b/i.test(raw) ||
+    /[éèêàçôùû]/i.test(raw)
+  ) {
+    detectedLanguage = "French";
+    originalTranscript =
+      raw || "Au secours, l'eau monte dans notre rue, nous avons besoin d'aide.";
+    englishTranslation = raw
+      ? `${raw} (Translated from French)`
+      : "Help, water is rising in our street and we need assistance.";
+    localTranslation = `[${params.localLanguageLabel}] ${englishTranslation}`;
+    spokenGuidanceNative =
+      "Les voisins et les secours locaux ont été alertés. Restez sur un point haut et sec, loin des câbles électriques et des égouts.";
+  } else if (
+    /\b(tolong|banjir|air|rumah|jalan|selamat|bantuan|saya|kami)\b/i.test(raw)
+  ) {
+    detectedLanguage = "Bahasa Melayu";
+    originalTranscript = raw || "Tolong, air banjir semakin naik di jalan kami.";
+    englishTranslation = raw
+      ? `${raw} (Translated from Bahasa Melayu)`
+      : "Please help, floodwater is rising on our street.";
+    localTranslation = `[${params.localLanguageLabel}] ${englishTranslation}`;
+    spokenGuidanceNative =
+      "Jiran dan pasukan penyelamat tempatan telah dimaklumkan. Sila kekal di kawasan tinggi yang kering dan jauhi longkang serta wayar elektrik.";
+  } else if (!raw) {
+    detectedLanguage = "Multilingual Tourist (Simulated)";
+    originalTranscript =
+      "Audio SOS received: Water is rising outside our building, requesting evacuation or drinking water.";
+    englishTranslation = originalTranscript;
+    localTranslation = `[${params.localLanguageLabel}] Audio SOS: Water rising outside building, requesting evacuation or drinking water.`;
+  } else {
+    localTranslation = `[${params.localLanguageLabel}] ${raw}`;
+  }
+
+  const extractedNeeds: AidCategory[] = [];
+  if (/(medical|doctor|hurt|injur|medicine|sick)/.test(lower)) {
+    extractedNeeds.push("MEDICAL");
+  }
+  if (/(water|food|hungry|drink|milk)/.test(lower)) {
+    extractedNeeds.push("FOOD_WATER");
+  }
+  if (/(evac|boat|stuck|trap|rescue|help)/.test(lower)) {
+    extractedNeeds.push("EVACUATION");
+  }
+  if (detectedLanguage !== "English" || extractedNeeds.length === 0) {
+    extractedNeeds.push("TRANSLATION");
+  }
+  if (extractedNeeds.length === 1 && extractedNeeds[0] === "TRANSLATION") {
+    extractedNeeds.unshift("EVACUATION");
+  }
+
+  const urgency: VoiceSosResult["urgency"] =
+    /(critical|urgent|chest|trapped|help|secours|tolong|ช่วย|助け)/.test(lower) || !raw
+      ? "CRITICAL"
+      : "HIGH";
+
+  const voiceSos: VoiceSosResult = {
+    detectedLanguage,
+    originalTranscript,
+    englishTranslation,
+    localTranslation,
+    localLanguageName: params.localLanguageLabel,
+    urgency,
+    extractedNeeds,
+    spokenGuidanceNative,
+    ttsAudioDataUrl: null,
+  };
+
+  return {
+    voiceSos,
+    trace: {
+      name: "Multilingual Voice-to-SOS + TTS Bridge",
+      model: "demo-voice-simulator (no-cost fallback)",
+      latencyMs: Date.now() - t0,
+      status: voiceSos.urgency === "CRITICAL" ? "WARN" : "PASS",
+      summary: `Translated ${voiceSos.detectedLanguage} → English & ${params.localLanguageLabel} · Needs: ${
+        voiceSos.extractedNeeds.join(", ") || "Advisory"
+      }`,
+      details: {
+        detectedLanguage: voiceSos.detectedLanguage,
+        originalTranscript: voiceSos.originalTranscript,
+        englishTranslation: voiceSos.englishTranslation,
+        localTranslation: voiceSos.localTranslation,
+        extractedNeeds: voiceSos.extractedNeeds,
+        ttsGenerated: false,
+        fallbackMode: true,
+      },
+    },
+  };
+}
+
 /**
  * Stage 3: Multilingual Tourist / Foreigner Voice-to-SOS Agent (`gemini-4-hydrogen` + `gemini-3.8-flash-lite-tts`)
  */
@@ -439,7 +784,12 @@ export async function processMultilingualVoiceSos(params: {
   localLanguageLabel: string;
 }): Promise<{ voiceSos: VoiceSosResult; trace: AgentStageTrace }> {
   const t0 = Date.now();
-  const client = getStandardClient();
+  if (!hasGeminiKey()) {
+    return simulateMultilingualVoiceSos(params, t0);
+  }
+
+  try {
+    const client = getStandardClient();
 
   const sosSchema = {
     type: "object",
@@ -566,6 +916,142 @@ Process this flood report ${hasValidAudio ? "voice recording" : "message"}${
       },
     },
   };
+  } catch (err) {
+    console.warn("[Floodly Zero-Cost Fallback] processMultilingualVoiceSos failed, using local simulator:", err);
+    return simulateMultilingualVoiceSos(params, t0);
+  }
+}
+
+function simulateVetAndTranslateNeighborMessage(
+  params: {
+    text?: string;
+    audioBase64?: string;
+    audioMimeType?: string;
+    senderLang: string;
+    targetLang: string;
+    generateTts?: boolean;
+  },
+  t0: number
+): {
+  originalText: string;
+  detectedLang: string;
+  translatedText: string;
+  ttsAudioDataUrl: string | null;
+  decisionCheck: ChatDecisionVerdict;
+  traces: AgentStageTrace[];
+} {
+  const rawText = (params.text ?? "").trim();
+  const originalText =
+    rawText || "(Voice note simulated transcript: Checking if you need drinking water or charging.)";
+  const lower = originalText.toLowerCase();
+
+  const scamKeywords = [
+    "pay",
+    "$",
+    "transfer",
+    "bank",
+    "money",
+    "crypto",
+    "cash",
+    "fee",
+    "baht",
+    "first",
+  ];
+  const piiKeywords = ["passport", "ic ", "credit card"];
+  const harassKeywords = ["alone", "secret", "don't tell"];
+
+  const isScam = scamKeywords.some((kw) => lower.includes(kw));
+  const isHarass = !isScam && harassKeywords.some((kw) => lower.includes(kw));
+  const isPii =
+    !isScam &&
+    !isHarass &&
+    (piiKeywords.some((kw) => lower.includes(kw)) || /\bic\b/i.test(lower));
+
+  let action: ChatDecisionVerdict["action"] = "DELIVERED";
+  let scamOrExtortionProb = 0.03;
+  let sensitivePiiProb = 0.02;
+  let harassmentOrLuringProb = 0.02;
+  let severityScore = 0.1;
+  let reason = "Cleared by Zero-Cost Chat Guard (no-cost fallback).";
+
+  if (isScam) {
+    action = "BLOCKED_SCAM";
+    scamOrExtortionProb = 0.91;
+    severityScore = 1.85;
+    reason =
+      "Blocked by Zero-Cost Chat Guard: Financial solicitation / scam detected in community aid chat. All neighbour aid on Floodly must be free.";
+  } else if (isHarass) {
+    action = "BLOCKED_HARASSMENT";
+    harassmentOrLuringProb = 0.89;
+    severityScore = 1.8;
+    reason =
+      "Blocked by Zero-Cost Chat Guard: Coercive, harassing, or unsafe luring language detected.";
+  } else if (isPii) {
+    action = "BLOCKED_PII";
+    sensitivePiiProb = 0.92;
+    severityScore = 1.75;
+    reason =
+      "Blocked by Zero-Cost Chat Guard: Sensitive personal ID / financial account number detected. Never share IDs or bank details in chat.";
+  }
+
+  const passed = action === "DELIVERED";
+  const sameLang = params.senderLang.trim().toLowerCase() === params.targetLang.trim().toLowerCase();
+  const translatedText = sameLang
+    ? `${originalText} (Simulated)`
+    : `[${params.targetLang} · Translated (Simulated)] ${originalText}`;
+
+  const decisionCheck: ChatDecisionVerdict = {
+    passed,
+    action,
+    scamOrExtortionProb,
+    sensitivePiiProb,
+    harassmentOrLuringProb,
+    severityScore,
+    confidence: 0.93,
+    reason,
+  };
+
+  const latencyMs = Date.now() - t0;
+  const traces: AgentStageTrace[] = [
+    {
+      name: "Neighbour Chat Guard (Checkpoint 2)",
+      model: "demo-chat-guard-simulator (no-cost fallback)",
+      latencyMs,
+      status: passed ? "PASS" : "BLOCK",
+      summary: reason,
+      details: {
+        action,
+        "P(scam_or_extortion)": Number(scamOrExtortionProb.toFixed(3)),
+        "P(sensitive_pii)": Number(sensitivePiiProb.toFixed(3)),
+        "P(harassment_or_luring)": Number(harassmentOrLuringProb.toFixed(3)),
+        severityScore: Number(severityScore.toFixed(3)),
+        fallbackMode: true,
+      },
+    },
+    {
+      name: "Bidirectional Chat Translator",
+      model: "demo-translator-simulator (no-cost fallback)",
+      latencyMs,
+      status: "PASS",
+      summary: `${params.senderLang} → ${params.targetLang}: "${translatedText.slice(0, 70)}"`,
+      details: {
+        originalText,
+        translatedText,
+        targetLang: params.targetLang,
+        ttsGenerated: false,
+        fallbackMode: true,
+      },
+    },
+  ];
+
+  return {
+    originalText,
+    detectedLang: params.senderLang,
+    translatedText,
+    ttsAudioDataUrl: null,
+    decisionCheck,
+    traces,
+  };
 }
 
 /**
@@ -587,8 +1073,14 @@ export async function vetAndTranslateNeighborMessage(params: {
   decisionCheck: ChatDecisionVerdict;
   traces: AgentStageTrace[];
 }> {
-  const betaClient = getBetaClient();
-  const stdClient = getStandardClient();
+  const t0 = Date.now();
+  if (!hasGeminiKey()) {
+    return simulateVetAndTranslateNeighborMessage(params, t0);
+  }
+
+  try {
+    const betaClient = getBetaClient();
+    const stdClient = getStandardClient();
 
   const hasValidAudio = Boolean(
     params.audioBase64 && params.audioBase64.length > 16 && params.audioMimeType
@@ -816,4 +1308,8 @@ Keep the exact meaning so safety vetting is accurate.`,
     decisionCheck,
     traces,
   };
+  } catch (err) {
+    console.warn("[Floodly Zero-Cost Fallback] vetAndTranslateNeighborMessage failed, using local simulator:", err);
+    return simulateVetAndTranslateNeighborMessage(params, t0);
+  }
 }

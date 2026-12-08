@@ -1,12 +1,8 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
-import {
-  APIProvider,
-  Map,
-  AdvancedMarker,
-  InfoWindow,
-} from "@vis.gl/react-google-maps";
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import "leaflet/dist/leaflet.css";
+import type * as LeafletNS from "leaflet";
 import type { FloodReport } from "@/lib/types";
 
 export interface FloodGoogleMapProps {
@@ -21,6 +17,15 @@ export interface FloodGoogleMapProps {
 }
 
 const DEFAULT_SEA_CENTER = { lat: 13.7295, lng: 100.5785 };
+
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 function getMarkerBadgeClasses(report: FloodReport): {
   bg: string;
@@ -62,6 +67,75 @@ function getTrendArrow(trend: FloodReport["corridorTrend"]): string {
   return "→ Stable";
 }
 
+function buildMarkerHtml(report: FloodReport, isSelected: boolean): string {
+  const badge = getMarkerBadgeClasses(report);
+  const risingHtml =
+    report.corridorTrend === "RISING"
+      ? `<span class="bg-white/25 px-1 rounded text-[10px]">↑</span>`
+      : "";
+  const sosHtml =
+    report.aidRequest.needed && report.aidRequest.status !== "RESOLVED"
+      ? `<span class="bg-white text-red-700 px-1.5 py-0.5 rounded-full text-[10px] font-extrabold leading-none">SOS</span>`
+      : "";
+
+  return `
+    <div style="transform: translate(-50%, -100%);" class="cursor-pointer transition-transform ${
+      isSelected ? "scale-110" : "hover:scale-105"
+    } flex flex-col items-center select-none">
+      <div class="px-2.5 py-1 rounded-full text-xs font-bold shadow-lg ${badge.bg} ${badge.ring} flex items-center gap-1 whitespace-nowrap">
+        <span>${escapeHtml(badge.label)}</span>
+        ${risingHtml}
+        ${sosHtml}
+      </div>
+      <div class="w-2 h-2 rotate-45 -mt-1 bg-slate-900/80"></div>
+    </div>
+  `;
+}
+
+function buildPopupHtml(
+  report: FloodReport,
+  usePreciseCoordinates: boolean
+): string {
+  const trendClass =
+    report.corridorTrend === "RISING"
+      ? "bg-red-100 text-red-700"
+      : report.corridorTrend === "RECEDING"
+      ? "bg-emerald-100 text-emerald-700"
+      : "bg-slate-100 text-slate-700";
+
+  const privacyHtml = !usePreciseCoordinates
+    ? `<div class="text-[10px] text-emerald-700 font-medium">Privacy-fuzzed street zone (~75m)</div>`
+    : "";
+
+  return `
+    <div class="min-w-[190px] max-w-[230px] text-slate-900 space-y-1.5 font-sans">
+      <div class="flex items-center justify-between gap-2">
+        <span class="font-bold text-xs truncate">${escapeHtml(
+          report.publicLocation.streetName
+        )}</span>
+        <span class="text-[10px] font-bold px-1.5 py-0.5 rounded whitespace-nowrap ${trendClass}">
+          ${escapeHtml(getTrendArrow(report.corridorTrend))}
+        </span>
+      </div>
+      <p class="text-xs font-semibold text-slate-700 m-0">
+        Depth: ${report.visionAssessment.minDepthCm}–${
+    report.visionAssessment.maxDepthCm
+  } cm (${escapeHtml(report.visionAssessment.severityLabel)})
+      </p>
+      <div class="text-[11px] text-slate-600 space-y-0.5">
+        <div>
+          Motorbike: <strong>${escapeHtml(
+            report.visionAssessment.passability.motorbike
+          )}</strong> · Car: <strong>${escapeHtml(
+    report.visionAssessment.passability.sedan
+  )}</strong>
+        </div>
+        ${privacyHtml}
+      </div>
+    </div>
+  `;
+}
+
 export function FloodGoogleMap({
   reports,
   usePreciseCoordinates = false,
@@ -71,8 +145,19 @@ export function FloodGoogleMap({
   onPickLocation,
   heightClassName = "h-[360px]",
 }: FloodGoogleMapProps) {
-  const apiKey = process.env.NEXT_PUBLIC_GOOGLE_MAPS_API_KEY || "";
-  const [activeInfoId, setActiveInfoId] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const mapRef = useRef<LeafletNS.Map | null>(null);
+  const leafletRef = useRef<typeof LeafletNS | null>(null);
+  const markersLayerRef = useRef<LeafletNS.LayerGroup | null>(null);
+  const userLayerRef = useRef<LeafletNS.LayerGroup | null>(null);
+  const markerByIdRef = useRef<Map<string, LeafletNS.Marker>>(new Map());
+  const [mapReady, setMapReady] = useState(false);
+
+  const onSelectReportRef = useRef(onSelectReport);
+  onSelectReportRef.current = onSelectReport;
+
+  const onPickLocationRef = useRef(onPickLocation);
+  onPickLocationRef.current = onPickLocation;
 
   const initialCenter = useMemo(() => {
     if (userCenter) return userCenter;
@@ -85,152 +170,175 @@ export function FloodGoogleMap({
     return DEFAULT_SEA_CENTER;
   }, [userCenter, reports, usePreciseCoordinates]);
 
-  const activeReport = useMemo(
-    () =>
-      reports.find((r) => r.id === (selectedReportId ?? activeInfoId)) ?? null,
-    [reports, selectedReportId, activeInfoId]
-  );
+  const initialCenterRef = useRef(initialCenter);
 
-  if (!apiKey) {
-    return (
-      <div
-        className={`w-full ${heightClassName} rounded-2xl border border-slate-200 bg-slate-100 flex flex-col items-center justify-center p-6 text-center`}
-      >
-        <p className="text-sm font-semibold text-slate-800">
-          Google Maps API Key Required
-        </p>
-        <p className="text-xs text-slate-600 mt-1 max-w-md">
-          Set <code className="bg-white px-1.5 py-0.5 rounded">NEXT_PUBLIC_GOOGLE_MAPS_API_KEY</code> in{" "}
-          <code className="bg-white px-1.5 py-0.5 rounded">.env.local</code> to render the live street flood map.
-        </p>
-      </div>
-    );
-  }
+  // Initialize Leaflet map once on mount
+  useEffect(() => {
+    let cancelled = false;
+    let resizeObserver: ResizeObserver | null = null;
+    const container = containerRef.current;
+    if (!container) return;
+
+    (async () => {
+      const L = await import("leaflet");
+      if (cancelled || !containerRef.current) return;
+
+      leafletRef.current = L;
+
+      const map = L.map(containerRef.current, {
+        center: [initialCenterRef.current.lat, initialCenterRef.current.lng],
+        zoom: 14,
+        zoomControl: true,
+        attributionControl: true,
+      });
+
+      L.tileLayer(
+        "https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png",
+        {
+          attribution: "&copy; OpenStreetMap &copy; CARTO",
+          subdomains: "abcd",
+          maxZoom: 19,
+        }
+      ).addTo(map);
+
+      const markersLayer = L.layerGroup().addTo(map);
+      const userLayer = L.layerGroup().addTo(map);
+
+      mapRef.current = map;
+      markersLayerRef.current = markersLayer;
+      userLayerRef.current = userLayer;
+      setMapReady(true);
+
+      map.on("click", (ev: LeafletNS.LeafletMouseEvent) => {
+        if (onPickLocationRef.current) {
+          onPickLocationRef.current({
+            lat: ev.latlng.lat,
+            lng: ev.latlng.lng,
+          });
+        }
+      });
+
+      if (typeof ResizeObserver !== "undefined") {
+        resizeObserver = new ResizeObserver(() => {
+          map.invalidateSize({ animate: false });
+        });
+        resizeObserver.observe(container);
+      }
+
+      // Ensure initial layout inside iframes / tabs settles cleanly
+      setTimeout(() => {
+        if (!cancelled) {
+          map.invalidateSize({ animate: false });
+        }
+      }, 150);
+    })();
+
+    return () => {
+      cancelled = true;
+      resizeObserver?.disconnect();
+      if (mapRef.current) {
+        mapRef.current.remove();
+        mapRef.current = null;
+      }
+      markersLayerRef.current = null;
+      userLayerRef.current = null;
+      markerByIdRef.current.clear();
+      setMapReady(false);
+    };
+  }, []);
+
+  // Sync userCenter marker
+  useEffect(() => {
+    if (!mapReady) return;
+    const L = leafletRef.current;
+    const userLayer = userLayerRef.current;
+    if (!L || !userLayer) return;
+
+    userLayer.clearLayers();
+    if (!userCenter) return;
+
+    const userIcon = L.divIcon({
+      className: "bg-transparent border-0",
+      iconSize: [16, 16],
+      iconAnchor: [8, 8],
+      html: `
+        <div class="relative flex items-center justify-center w-4 h-4">
+          <span class="absolute inline-flex h-full w-full rounded-full bg-blue-500 opacity-50 animate-ping"></span>
+          <span class="relative inline-flex w-4 h-4 rounded-full bg-blue-600 border-2 border-white shadow-md ring-4 ring-blue-500/30"></span>
+        </div>
+      `,
+    });
+
+    L.marker([userCenter.lat, userCenter.lng], {
+      icon: userIcon,
+      title: "Selected report point",
+      zIndexOffset: 500,
+    }).addTo(userLayer);
+  }, [mapReady, userCenter]);
+
+  // Sync flood report markers
+  useEffect(() => {
+    if (!mapReady) return;
+    const L = leafletRef.current;
+    const markersLayer = markersLayerRef.current;
+    if (!L || !markersLayer) return;
+
+    markersLayer.clearLayers();
+    markerByIdRef.current.clear();
+
+    for (const report of reports) {
+      const pos = usePreciseCoordinates
+        ? report.preciseLocation
+        : {
+            lat: report.publicLocation.lat,
+            lng: report.publicLocation.lng,
+          };
+
+      const isSelected = report.id === selectedReportId;
+
+      const icon = L.divIcon({
+        className: "bg-transparent border-0",
+        iconSize: [0, 0],
+        iconAnchor: [0, 0],
+        popupAnchor: [0, -34],
+        html: buildMarkerHtml(report, isSelected),
+      });
+
+      const marker = L.marker([pos.lat, pos.lng], {
+        icon,
+        zIndexOffset: isSelected ? 400 : 100,
+      });
+
+      marker.bindPopup(buildPopupHtml(report, usePreciseCoordinates), {
+        closeButton: true,
+        maxWidth: 250,
+      });
+
+      marker.on("click", () => {
+        onSelectReportRef.current?.(report);
+      });
+
+      marker.addTo(markersLayer);
+      markerByIdRef.current.set(report.id, marker);
+
+      if (isSelected) {
+        marker.openPopup();
+      }
+    }
+  }, [mapReady, reports, usePreciseCoordinates, selectedReportId]);
 
   return (
-    <div className={`relative w-full ${heightClassName} rounded-2xl overflow-hidden border border-slate-200 shadow-sm`}>
-      <APIProvider apiKey={apiKey} region="TH" language="en">
-        <Map
-          defaultCenter={initialCenter}
-          defaultZoom={14}
-          mapId="DEMO_MAP_ID"
-          internalUsageAttributionIds={["gmp_git_agentskills_v1"]}
-          gestureHandling="greedy"
-          disableDefaultUI={false}
-          streetViewControl={false}
-          mapTypeControl={false}
-          style={{ width: "100%", height: "100%" }}
-          onClick={(ev) => {
-            if (onPickLocation && ev.detail.latLng) {
-              onPickLocation({
-                lat: ev.detail.latLng.lat,
-                lng: ev.detail.latLng.lng,
-              });
-            }
-          }}
-        >
-          {userCenter && (
-            <AdvancedMarker position={userCenter} title="Selected report point">
-              <div className="w-4 h-4 rounded-full bg-blue-600 border-2 border-white shadow-md ring-4 ring-blue-500/30" />
-            </AdvancedMarker>
-          )}
-
-          {reports.map((report) => {
-            const pos = usePreciseCoordinates
-              ? report.preciseLocation
-              : {
-                  lat: report.publicLocation.lat,
-                  lng: report.publicLocation.lng,
-                };
-            const badge = getMarkerBadgeClasses(report);
-            const isSelected =
-              report.id === selectedReportId || report.id === activeInfoId;
-
-            return (
-              <AdvancedMarker
-                key={report.id}
-                position={pos}
-                onClick={() => {
-                  setActiveInfoId(report.id);
-                  onSelectReport?.(report);
-                }}
-              >
-                <div
-                  className={`cursor-pointer transition-transform ${
-                    isSelected ? "scale-110 z-20" : "hover:scale-105"
-                  } flex flex-col items-center`}
-                >
-                  <div
-                    className={`px-2.5 py-1 rounded-full text-xs font-bold shadow-lg ${badge.bg} ${badge.ring} flex items-center gap-1 whitespace-nowrap`}
-                  >
-                    <span>{badge.label}</span>
-                    {report.corridorTrend === "RISING" && (
-                      <span className="bg-white/25 px-1 rounded text-[10px]">↑</span>
-                    )}
-                    {report.aidRequest.needed &&
-                      report.aidRequest.status !== "RESOLVED" && (
-                        <span className="bg-white text-red-700 px-1.5 py-0.2 rounded-full text-[10px] font-extrabold">
-                          SOS
-                        </span>
-                      )}
-                  </div>
-                  <div className="w-2 h-2 rotate-45 -mt-1 bg-slate-900/80" />
-                </div>
-              </AdvancedMarker>
-            );
-          })}
-
-          {activeReport && (
-            <InfoWindow
-              position={
-                usePreciseCoordinates
-                  ? activeReport.preciseLocation
-                  : {
-                      lat: activeReport.publicLocation.lat,
-                      lng: activeReport.publicLocation.lng,
-                    }
-              }
-              onCloseClick={() => setActiveInfoId(null)}
-            >
-              <div className="max-w-[230px] text-slate-900 p-0.5 space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-bold text-xs truncate">
-                    {activeReport.publicLocation.streetName}
-                  </span>
-                  <span
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                      activeReport.corridorTrend === "RISING"
-                        ? "bg-red-100 text-red-700"
-                        : activeReport.corridorTrend === "RECEDING"
-                        ? "bg-emerald-100 text-emerald-700"
-                        : "bg-slate-100 text-slate-700"
-                    }`}
-                  >
-                    {getTrendArrow(activeReport.corridorTrend)}
-                  </span>
-                </div>
-                <p className="text-xs font-semibold text-slate-700">
-                  Depth: {activeReport.visionAssessment.minDepthCm}–
-                  {activeReport.visionAssessment.maxDepthCm} cm (
-                  {activeReport.visionAssessment.severityLabel})
-                </p>
-                <div className="text-[11px] text-slate-600 space-y-0.5">
-                  <div>
-                    Motorbike:{" "}
-                    <strong>{activeReport.visionAssessment.passability.motorbike}</strong> · Car:{" "}
-                    <strong>{activeReport.visionAssessment.passability.sedan}</strong>
-                  </div>
-                  {!usePreciseCoordinates && (
-                    <div className="text-[10px] text-emerald-700 font-medium">
-                      Privacy-fuzzed street zone (~75m)
-                    </div>
-                  )}
-                </div>
-              </div>
-            </InfoWindow>
-          )}
-        </Map>
-      </APIProvider>
+    <div
+      className={`relative w-full ${heightClassName} rounded-2xl overflow-hidden border border-slate-200 shadow-sm bg-slate-100`}
+    >
+      <div
+        ref={containerRef}
+        className={`w-full h-full ${onPickLocation ? "cursor-crosshair" : ""}`}
+      />
+      <div className="pointer-events-none absolute top-3 right-3 z-[500] rounded-full bg-white/90 backdrop-blur-sm border border-slate-200/80 px-2.5 py-1 text-[11px] font-semibold text-slate-700 shadow-sm flex items-center gap-1.5">
+        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+        <span>OpenStreetMap · Free Mode</span>
+      </div>
     </div>
   );
 }
