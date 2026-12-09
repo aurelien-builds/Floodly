@@ -7,7 +7,7 @@
 
 ## Map Data and Tiles
 
-- **Map tiles:** &copy; [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and &copy; [CARTO](https://carto.com/attributions) (CartoDB Voyager raster tiles), rendered with [Leaflet](https://leafletjs.com/).
+- **Map tiles:** &copy; [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors (standard OpenStreetMap tiles, used under the [OSM tile usage policy](https://operations.osmfoundation.org/policies/tiles/)), rendered with [Leaflet](https://leafletjs.com/).
 
 ## Related Work
 

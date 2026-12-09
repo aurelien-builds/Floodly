@@ -65,7 +65,7 @@ Open `http://localhost:3000/stage` for the 3-pane demo view (`/`, `/neighbor`, a
 ## Tech stack
 
 - **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4
-- **Mapping:** Leaflet with OpenStreetMap / CartoDB Voyager tiles
+- **Mapping:** Leaflet with standard OpenStreetMap tiles
 - **AI & Safety:** `@google/genai` (`gemini-4-hydrogen`, `gemini-decision-1`, `gemini-3.8-flash-lite-tts`) with local heuristic fallback
 - **State & Sync:** Server-Sent Events (`/api/stream`), `BroadcastChannel`, local JSON / in-memory store, optional Firebase Cloud Firestore
 
