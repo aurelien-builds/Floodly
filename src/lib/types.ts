@@ -36,6 +36,8 @@ export interface VisionAssessment {
   passability: PassabilityTiers;
   hazards: string[]; // e.g. ["Fast-moving monsoon drain current", "Submerged electrical pillar"]
   residentSafetyBullets: string[];
+  /** True when produced by the local demo simulator rather than Gemini. */
+  simulated?: boolean;
 }
 
 export interface UploadSafetyDecision {
