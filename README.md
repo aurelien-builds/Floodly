@@ -1,54 +1,74 @@
-# Floodly — Street-Level Flood Intelligence & Safe Community Aid
+# Floodly
 
-> **Floodly v1.3.0 — 100% Free & Zero-Config!**
-> Runs out-of-the-box with **OpenStreetMap / CartoDB (Leaflet)**, **local SSE/BroadcastChannel real-time sync**, and a **Zero-Cost Demo Simulation Fallback** — no API keys, no credit card, and **$0.00 billing risk**.
->
-> **Repository:** https://github.com/aurelien-builds/Floodly
+During urban street flooding in Southeast Asian cities such as Jakarta, residents already record and share photos and clips of flooded roads, but those posts remain unstructured and rarely reach responders in an actionable form. Floodly is a web application for residents (including non-local speakers), nearby neighbours, and municipal responders: it takes a street photo and optional voice note, filters unsafe or non-flood submissions, estimates water depth and vehicle passability from visual street references, translates voice help requests, and aggregates street-level pins into a shared map and triage queue.
 
-### Free Public Hosting for Showcase (Zero Billing Risk)
-- **Vercel Hobby Tier (Free):** Deploy directly from `main` with zero environment variables required (uses in-memory + `/tmp/.data` resilient storage and zero-cost demo fallback).
-- **Local `npm run dev` + Cloudflare Tunnel (Free):** Run `npm run dev` locally and expose an instant public HTTPS URL for phones & judges via `cloudflared tunnel --url http://localhost:3000`.
+## Status
 
----
+Prototype built in ~5 hours at JustBuildLah (Google x 65labs, Singapore, 5 Dec 2026). Not production software.
 
-> **BuildLah Hackathon** · Turning Southeast Asia's social-media flood-photo reflex into verified centimetre-range street passability, multilingual tourist Voice SOS, Gemini Decisions safety-vetted neighbour coordination, and municipal corridor triage.
+- Live demo (hackathon Cloud Run deployment): https://floodly-386581164219.asia-southeast1.run.app
+- Side-by-side 3-user view (`/stage`): https://floodly-386581164219.asia-southeast1.run.app/stage
 
----
+## How it works
 
-## Core Architecture
+```mermaid
+flowchart LR
+    U["Photo + GPS + Optional Voice"] --> G["Safety Gate (gemini-decision-1)"]
+    G -->|"Blocked"| R["Reject Upload"]
+    G -->|"Allowed / Warned"| V["Depth & Passability (gemini-4-hydrogen)"]
+    V --> S["Voice SOS & Translation"]
+    S --> T["Triage Map & Corridor Queue (/ops)"]
+    T <--> C["Protected Neighbour Chat"]
+```
 
-| Capability | Technology | Role in Floodly |
-| :--- | :--- | :--- |
-| **Street-Level Flood & Corridor Map** | **OpenStreetMap / CartoDB Voyager** (`leaflet`) | 100% free, zero-API-key interactive map rendering ~75 m privacy-fuzzed street zones on consumer routes and exact corridor trend intelligence (`RISING` / `STABLE` / `RECEDING`) on Council Command. |
-| **SEA Flood Vision & Hydrology** | `gemini-4-hydrogen` *(+ Zero-Cost Demo Fallback)* | Grounds street depth in Southeast Asian anchors (15–20 cm roadside kerbs, scooter footboards, sedan wheels, shophouse steps), separating **Walk / Motorbike / Sedan / Boat-Only** passability. |
-| **Upload Safety Gate (Checkpoint 1)** | `gemini-decision-1` *(+ Zero-Cost Demo Fallback)* | Calibrated check for **imminent reporter physical danger** (live wires, fast drains), **privacy fuzzing / PII**, and **non-flood spam/meme blocking**. |
-| **Multilingual Tourist Voice SOS & TTS** | `gemini-4-hydrogen` + `gemini-3.8-flash-lite-tts` *(+ Zero-Cost Demo Fallback)* | Transcribes panicked voice notes in any language, translates into English + local regional language, extracts `MEDICAL` / `FOOD_WATER` / `EVACUATION` needs, and speaks calm guidance back. |
-| **Neighbour Chat Guard (Checkpoint 2)** | `gemini-decision-1` *(+ Zero-Cost Demo Fallback)* | Keeps community matching open while blocking financial extortion/scams, sensitive ID/bank leaks, and harassment/luring before messages deliver. |
-| **Real-Time Multi-User Sync** | **SSE / BroadcastChannel** *(+ optional Firebase Firestore)* | Syncs live across browser tabs, phones, and the widescreen Council Ops dashboard with zero external database required. |
+On submission (`/api/intake`), the upload safety gate, visual depth estimator, and voice SOS translator run in parallel. Reports are grouped by street corridor to track whether water depth is rising, stable, or receding across consecutive submissions.
 
----
+## Key design decisions
 
-## Routes & 1-Laptop Multi-User Live Demo
+- **Safety gate before publishing:** `gemini-decision-1` scores whether an image shows an active flood, flags imminent physical hazards (downed wires, fast currents) to warn the uploader, and blocks non-flood or abusive uploads before they reach the public map.
+- **~75 m location fuzzing:** Public routes (`/` and `/neighbor`) offset coordinates deterministically by ~75 m so residents do not expose exact doorways or unit locations, while `/ops` retains exact coordinates for dispatch.
+- **Human 1-tap confirmation when confidence is low:** When murky water hides visual scale references (`confidence < 0.58`), the UI prompts the reporter for a single-tap depth estimate (`Ankle`, `Scooter Board`, `Knee / Step`, `Waist+`) rather than presenting an uncalibrated number as fact.
+- **Passability per vehicle type:** Southeast Asian streets carry heavy two-wheeler traffic that stalls around 25–30 cm, so assessments separate `pedestrian`, `motorbike`, `sedan`, and `boatOnly` tiers instead of a single binary passable flag.
+- **Chat scam guard:** Peer-to-peer aid matching stays open without manual approval, while `/api/chat` runs `gemini-decision-1` on each message to block payment demands, sensitive PII, and coercive language before delivery.
 
-Each tab uses isolated `sessionStorage` identity so **3 browser tabs on 1 laptop** act as **3 independent live users** simultaneously. The app boots pre-loaded with the **Bangkok 15-Scenario Demo Pack** (Thai, English, and French Voice SOS recordings, real SEA flood imagery across 25 cm–150 cm depths, bilingual aid threads, and live AI X-Ray traces):
+## Evaluation
 
-- **`/stage` — 3-User Widescreen Stage Presenter** *(Best for Judges & Recording)*
-  Embeds Phone 1 (`/`), Phone 2 (`/neighbor`), and Council Ops (`/ops`) side-by-side on one screen for instant live evaluation or single-take hackathon demos.
-- **`/` — Unified 5-Tab Community Mobile App** *(Opens on `Report`)*
-  Single clean mobile bottom-nav app combining **Report**, **Status**, **Map**, **Help Nearby**, and **Chats**. Snap or pick a Bangkok 15-scenario street flood photo + multilingual Voice SOS, answer a 1-tap anchor check when water is murky, view SEA Motorbike/Car passability + Reporter Life-Safety alerts, export a **1-Tap Verified Social Flood Card**, copy a **1-Tap Regional Civic Brief**, and coordinate in Protected Chat.
-- **`/neighbor` — Community Helper (`Help Nearby`)** *(Opens the unified 5-tab app directly on `Help Nearby`)*
-  Browse nearby fuzzed street pins & open SOS requests, connect in 1 tap, and coordinate in the **Protected Multilingual Voice & Text Chat** (test sending `"Pay me $50 first"` to watch the safety gate block extortion live).
-- **`/ops` — Council Command & Safety X-Ray** *(Widescreen municipal console)*
-  Monitor Bangkok street corridor trends (`↑ Rising` / `→ Stable` / `↓ Receding`), dispatch municipal teams, inspect the live **Agent & Decisions X-Ray Drawer**, and click **Reset Demo Map** between video takes.
+### Depth estimation accuracy
 
----
+Benchmarking against ground-truth water-level measurements has not yet been run. Planned methodology, visual anchor error bounds, and test-set results will be recorded in [docs/EVALUATION.md](docs/EVALUATION.md).
 
-## Quick Start (Zero-Config)
+## Limitations and known risks
 
-1. Install & start immediately (no `.env.local` required!):
-   ```bash
-   npm install
-   npm run dev
-   ```
-2. Open `http://localhost:3000/stage` for the 3-user side-by-side presenter (or `http://localhost:3000` for the mobile app).
-3. *(Optional)* Copy `.env.local.example` to `.env.local` and add `GEMINI_API_KEY` only if you want live Gemini API inference instead of the built-in zero-cost demo simulator.
+- **AI-generated test images:** The pre-loaded 15-scenario demo pack in `public/demo-scenarios/` uses synthetic flood images and synthetic TTS audio clips rather than field-captured sensor data.
+- **Small test set:** Depth prompts and safety thresholds were tuned against a small set of hackathon test cases and have not been validated across diverse lighting, night, or camera angles.
+- **No authentication on `/ops`:** The municipal triage console (`/ops`) and reset endpoint (`/api/ops`) have no login or role-based access control; anyone with the URL can view exact coordinates or reset demo state.
+- **In-memory storage:** When Firebase environment variables are omitted (or on read-only serverless filesystems), state falls back to an in-memory store (`globalThis.__floodlyMemStore`) and local JSON (`.data/floodly-live.json`), which resets on server restart or across serverless instances.
+- **Simulator fallback:** When `GEMINI_API_KEY` is absent, expired, or rate-limited, `src/lib/gemini.ts` falls back to keyword-based heuristics so the UI remains runnable, which does not perform real visual depth estimation or semantic moderation.
+
+## Related work
+
+[PetaBencana.id](https://petabencana.id/) is an established open-source flood mapping platform widely used in Indonesia that ingests citizen reports via social media chatbots and official agency feeds to display flood-zone polygons. Floodly differs in focus and scope: it targets street-segment passability per vehicle class (specifically motorbikes vs. cars) from single user photos, includes cross-language voice SOS for non-local speakers, and provides an in-app moderated peer-to-peer chat rather than social-media bot intake. The two approaches are complementary: Floodly's structured street-depth and passability estimates could feed into regional situational platforms like PetaBencana.id.
+
+## Run locally
+
+```bash
+npm install
+npm run dev
+```
+
+Open `http://localhost:3000/stage` for the 3-pane demo view (`/`, `/neighbor`, and `/ops`), or `http://localhost:3000` for the community app alone. Environment variables in `.env.local.example` (`GEMINI_API_KEY`, `NEXT_PUBLIC_FIREBASE_*`) are optional; without them the app runs using the local simulator and in-memory store.
+
+## Tech stack
+
+- **Frontend:** Next.js 15 (App Router), React 19, TypeScript, Tailwind CSS v4
+- **Mapping:** Leaflet with OpenStreetMap / CartoDB Voyager tiles
+- **AI & Safety:** `@google/genai` (`gemini-4-hydrogen`, `gemini-decision-1`, `gemini-3.8-flash-lite-tts`) with local heuristic fallback
+- **State & Sync:** Server-Sent Events (`/api/stream`), `BroadcastChannel`, local JSON / in-memory store, optional Firebase Cloud Firestore
+
+## Credits
+
+Built by [@aurelien-builds](https://github.com/aurelien-builds) at JustBuildLah (Google x 65labs, Singapore, 5 Dec 2026).
+
+## Licence
+
+No licence file is currently included in this repository (`private: true` in `package.json`). All rights reserved by the author unless a licence is added later.
