@@ -1,0 +1,18 @@
+# Credits and Attributions
+
+## Demo Media
+
+- **Demo street flood images (`public/demo-scenarios/images/*.png`):** AI-generated synthetic test images created for hackathon demonstration purposes (not field-captured flood photographs; specific generation tool/model metadata is not recorded in the repository).
+- **Demo voice notes (`public/demo-scenarios/audio/*.wav`):** Synthetic text-to-speech audio clips (Thai, English, and French) generated for testing multilingual Voice SOS intake, not recordings from real flood incidents.
+
+## Map Data and Tiles
+
+- **Map tiles:** &copy; [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors and &copy; [CARTO](https://carto.com/attributions) (CartoDB Voyager raster tiles), rendered with [Leaflet](https://leafletjs.com/).
+
+## Related Work
+
+- **[PetaBencana.id](https://petabencana.id/):** Referenced as prior and complementary open-source work in community-sourced urban flood mapping across Indonesia and Southeast Asia.
+
+## Hackathon Context
+
+- Built at **JustBuildLah** (Google x 65labs, Singapore, 5 Dec 2026) by [@aurelien-builds](https://github.com/aurelien-builds).

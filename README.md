@@ -67,8 +67,8 @@ Open `http://localhost:3000/stage` for the 3-pane demo view (`/`, `/neighbor`, a
 
 ## Credits
 
-Built by [@aurelien-builds](https://github.com/aurelien-builds) at JustBuildLah (Google x 65labs, Singapore, 5 Dec 2026).
+Built by [@aurelien-builds](https://github.com/aurelien-builds) at JustBuildLah (Google x 65labs, Singapore, 5 Dec 2026). See [CREDITS.md](CREDITS.md) for demo media, map tile, and related-work attributions.
 
 ## Licence
 
-No licence file is currently included in this repository (`private: true` in `package.json`). All rights reserved by the author unless a licence is added later.
+Released under the [MIT License](LICENSE) (Copyright 2026 Aurelien).
