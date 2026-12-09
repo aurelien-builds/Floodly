@@ -43,7 +43,7 @@ Benchmarking against ground-truth water-level measurements has not yet been run.
 - **Small test set:** Depth prompts and safety thresholds were tuned against a small set of hackathon test cases and have not been validated across diverse lighting, night, or camera angles.
 - **No authentication on `/ops`:** The municipal triage console (`/ops`) and reset endpoint (`/api/ops`) have no login or role-based access control; anyone with the URL can view exact coordinates or reset demo state.
 - **In-memory storage:** When Firebase environment variables are omitted (or on read-only serverless filesystems), state falls back to an in-memory store (`globalThis.__floodlyMemStore`) and local JSON (`.data/floodly-live.json`), which resets on server restart or across serverless instances.
-- **Simulator fallback:** When `GEMINI_API_KEY` is absent, expired, or rate-limited, `src/lib/gemini.ts` falls back to keyword-based heuristics so the UI remains runnable, which does not perform real visual depth estimation or semantic moderation.
+- **Simulator fallback:** When `GEMINI_API_KEY` is absent, `src/lib/gemini.ts` uses keyword-based heuristics so the UI remains runnable. These do not perform real visual depth estimation or semantic moderation, and every simulated depth result is labelled "SIMULATED — not AI analysis" in the UI. When a key is set and a Gemini call fails, the error is shown instead of a simulated estimate, unless `DEMO_SIMULATION=true`.
 
 ## Related work
 

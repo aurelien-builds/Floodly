@@ -13,6 +13,20 @@ export function hasGeminiKey(): boolean {
   return Boolean(key && key.trim().length > 10 && !key.includes("your_"));
 }
 
+/**
+ * Simulation policy (honesty guard):
+ * - No GEMINI_API_KEY configured -> demo deployment: simulated results are allowed,
+ *   and every simulated result is visibly labelled "SIMULATED" in the UI.
+ * - Key configured -> real analysis only. If Gemini fails, the error is surfaced
+ *   instead of silently inventing a depth estimate, unless DEMO_SIMULATION=true.
+ */
+function fallbackToSimulationAllowed(): boolean {
+  return process.env.DEMO_SIMULATION === "true";
+}
+
+export const SIMULATION_LABEL =
+  "SIMULATED — not AI analysis (no Gemini call was made). Do not use for safety decisions.";
+
 function getApiKey(): string {
   const key = process.env.GEMINI_API_KEY;
   if (!key || key.trim().length === 0) {
@@ -306,8 +320,11 @@ export async function evaluateUploadSafetyWithDecisions(params: {
     },
   };
   } catch (err) {
-    console.warn("[Floodly Zero-Cost Fallback] evaluateUploadSafetyWithDecisions failed, using local simulator:", err);
-    return simulateUploadSafetyWithDecisions(params, t0);
+    console.warn("[Floodly] evaluateUploadSafetyWithDecisions failed:", err);
+    if (fallbackToSimulationAllowed()) {
+      return simulateUploadSafetyWithDecisions(params, t0);
+    }
+    throw err;
   }
 }
 
@@ -404,14 +421,20 @@ function simulateFloodVisionSEA(
     };
   }
 
+  vision = {
+    ...vision,
+    simulated: true,
+    anchorsDetected: [SIMULATION_LABEL, ...vision.anchorsDetected],
+  };
+
   return {
     vision,
     trace: {
-      name: "SEA Flood Vision & Hydrology Agent",
+      name: "SEA Flood Vision & Hydrology Agent (SIMULATED)",
       model: "demo-vision-simulator (no-cost fallback)",
       latencyMs: Date.now() - t0,
       status: vision.passability.boatOnly ? "WARN" : "PASS",
-      summary: `Estimated ${vision.minDepthCm}–${vision.maxDepthCm} cm (${vision.severityLabel}) · Motorbike: ${vision.passability.motorbike} · Car: ${vision.passability.sedan}`,
+      summary: `SIMULATED (no Gemini call): ${vision.minDepthCm}–${vision.maxDepthCm} cm (${vision.severityLabel})`,
       details: {
         depthRangeCm: `${vision.minDepthCm}-${vision.maxDepthCm}`,
         confidence: vision.confidence,
@@ -585,8 +608,11 @@ ${params.userNotes ? `Additional resident context: ${params.userNotes}` : ""}`;
     },
   };
   } catch (err) {
-    console.warn("[Floodly Zero-Cost Fallback] analyzeFloodVisionSEA failed, using local simulator:", err);
-    return simulateFloodVisionSEA(params, t0);
+    console.warn("[Floodly] analyzeFloodVisionSEA failed:", err);
+    if (fallbackToSimulationAllowed()) {
+      return simulateFloodVisionSEA(params, t0);
+    }
+    throw err;
   }
 }
 
@@ -917,8 +943,11 @@ Process this flood report ${hasValidAudio ? "voice recording" : "message"}${
     },
   };
   } catch (err) {
-    console.warn("[Floodly Zero-Cost Fallback] processMultilingualVoiceSos failed, using local simulator:", err);
-    return simulateMultilingualVoiceSos(params, t0);
+    console.warn("[Floodly] processMultilingualVoiceSos failed:", err);
+    if (fallbackToSimulationAllowed()) {
+      return simulateMultilingualVoiceSos(params, t0);
+    }
+    throw err;
   }
 }
 
@@ -1309,7 +1338,10 @@ Keep the exact meaning so safety vetting is accurate.`,
     traces,
   };
   } catch (err) {
-    console.warn("[Floodly Zero-Cost Fallback] vetAndTranslateNeighborMessage failed, using local simulator:", err);
-    return simulateVetAndTranslateNeighborMessage(params, t0);
+    console.warn("[Floodly] vetAndTranslateNeighborMessage failed:", err);
+    if (fallbackToSimulationAllowed()) {
+      return simulateVetAndTranslateNeighborMessage(params, t0);
+    }
+    throw err;
   }
 }
