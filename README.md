@@ -1,6 +1,6 @@
 # Floodly
 
-During urban street flooding in Southeast Asian cities such as Jakarta, residents already record and share photos and clips of flooded roads, but those posts remain unstructured and rarely reach responders in an actionable form. Floodly is a web application for residents (including non-local speakers), nearby neighbours, and municipal responders: it takes a street photo and optional voice note, filters unsafe or non-flood submissions, estimates water depth and vehicle passability from visual street references, translates voice help requests, and aggregates street-level pins into a shared map and triage queue.
+During urban street flooding in Southeast Asian cities such as Bangkok, residents already record and share photos and clips of flooded roads, but those posts remain unstructured and rarely reach responders in an actionable form. Floodly is a web application for residents (including non-local speakers), nearby neighbours, and municipal responders: it takes a street photo and optional voice note, filters unsafe or non-flood submissions, estimates water depth and vehicle passability from visual street references, translates voice help requests, and aggregates street-level pins into a shared map and triage queue.
 
 ## Status
 
@@ -41,13 +41,17 @@ Benchmarking against ground-truth water-level measurements has not yet been run.
 
 - **AI-generated test images:** The pre-loaded 15-scenario demo pack in `public/demo-scenarios/` uses synthetic flood images and synthetic TTS audio clips rather than field-captured sensor data.
 - **Small test set:** Depth prompts and safety thresholds were tuned against a small set of hackathon test cases and have not been validated across diverse lighting, night, or camera angles.
-- **No authentication on `/ops`:** The municipal triage console (`/ops`) and reset endpoint (`/api/ops`) have no login or role-based access control; anyone with the URL can view exact coordinates or reset demo state.
+- **Responder console access:** `/ops` and `/api/ops` (dispatch status, seed and reset) are password-protected with HTTP Basic auth when `OPS_PASSWORD` is set; without it they are open, which suits local demos only. There are no user accounts or roles, and the live sync feed (`/api/sync`, `/api/stream`) is not protected, so exact report coordinates can still be read from it.
 - **In-memory storage:** When Firebase environment variables are omitted (or on read-only serverless filesystems), state falls back to an in-memory store (`globalThis.__floodlyMemStore`) and local JSON (`.data/floodly-live.json`), which resets on server restart or across serverless instances.
 - **Simulator fallback:** When `GEMINI_API_KEY` is absent, `src/lib/gemini.ts` uses keyword-based heuristics so the UI remains runnable. These do not perform real visual depth estimation or semantic moderation, and every simulated depth result is labelled "SIMULATED — not AI analysis" in the UI. When a key is set and a Gemini call fails, the error is shown instead of a simulated estimate, unless `DEMO_SIMULATION=true`.
 
 ## Related work
 
-[PetaBencana.id](https://petabencana.id/) is an established open-source flood mapping platform widely used in Indonesia that ingests citizen reports via social media chatbots and official agency feeds to display flood-zone polygons. Floodly differs in focus and scope: it targets street-segment passability per vehicle class (specifically motorbikes vs. cars) from single user photos, includes cross-language voice SOS for non-local speakers, and provides an in-app moderated peer-to-peer chat rather than social-media bot intake. The two approaches are complementary: Floodly's structured street-depth and passability estimates could feed into regional situational platforms like PetaBencana.id.
+In Bangkok, residents already report flooding to the Bangkok Metropolitan Administration (BMA) through [Traffy Fondue](https://www.traffy.in.th/), the city's problem-reporting platform (also on LINE as @TraffyFondue), and the 1555 hotline, and the BMA flood prevention centre publishes route warnings for flooded roads. In Indonesia, [PetaBencana.id](https://petabencana.id/) maps citizen flood reports collected through social-media chatbots. Floodly differs in focus: it estimates street-level passability per vehicle class (motorbikes vs. cars) from a single photo, translates voice requests from non-local speakers, and offers a moderated neighbour chat. These approaches are complementary: a realistic deployment would send Floodly's structured reports into an existing channel such as Traffy Fondue rather than run a separate reporting system (see [docs/PATH_TO_PRODUCTION.md](docs/PATH_TO_PRODUCTION.md)).
+
+## Path to production
+
+[docs/PATH_TO_PRODUCTION.md](docs/PATH_TO_PRODUCTION.md) sets out what a pilot with the Bangkok Metropolitan Administration would require: integration with existing reporting channels such as Traffy Fondue, evaluation on real photos, accounts and audit logs, privacy under Thailand's PDPA, cost estimation, success measures and a phased plan.
 
 ## Run locally
 
