@@ -11,6 +11,7 @@
 
 ## Related Work
 
+- **[Traffy Fondue](https://www.traffy.in.th/):** Bangkok's citizen problem-reporting platform used by the Bangkok Metropolitan Administration, referenced as the existing reporting channel a deployment would integrate with.
 - **[PetaBencana.id](https://petabencana.id/):** Referenced as prior and complementary open-source work in community-sourced urban flood mapping across Indonesia and Southeast Asia.
 
 ## Hackathon Context
