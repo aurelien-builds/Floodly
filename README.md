@@ -6,8 +6,8 @@ During urban street flooding in Southeast Asian cities such as Bangkok, resident
 
 Prototype built in ~5 hours at JustBuildLah (Google x 65labs, Singapore, 5 Dec 2026). Not production software.
 
-- Live demo (hackathon Cloud Run deployment): https://floodly-386581164219.asia-southeast1.run.app
-- Side-by-side 3-user view (`/stage`): https://floodly-386581164219.asia-southeast1.run.app/stage
+- Live demo: https://floodly.netlify.app
+- Side-by-side 3-user view (`/stage`): https://floodly.netlify.app/stage
 
 ## How it works
 
@@ -48,6 +48,10 @@ Benchmarking against ground-truth water-level measurements has not yet been run.
 ## Related work
 
 In Bangkok, residents already report flooding to the Bangkok Metropolitan Administration (BMA) through [Traffy Fondue](https://www.traffy.in.th/), the city's problem-reporting platform (also on LINE as @TraffyFondue), and the 1555 hotline, and the BMA flood prevention centre publishes route warnings for flooded roads. In Indonesia, [PetaBencana.id](https://petabencana.id/) maps citizen flood reports collected through social-media chatbots. Floodly differs in focus: it estimates street-level passability per vehicle class (motorbikes vs. cars) from a single photo, translates voice requests from non-local speakers, and offers a moderated neighbour chat. These approaches are complementary: a realistic deployment would send Floodly's structured reports into an existing channel such as Traffy Fondue rather than run a separate reporting system (see [docs/PATH_TO_PRODUCTION.md](docs/PATH_TO_PRODUCTION.md)).
+
+## Use cases and potential partnerships
+
+Floodly is built for short, fast-changing street flooding after heavy rain, when official sources cover main roads but not individual side streets. [docs/USE_CASES.md](docs/USE_CASES.md) describes when it is useful, who benefits, and potential integrations with city and smart-city programmes, emergency services, ride-hailing and food delivery platforms (rider routing and safety), and community networks. None of these are current partnerships.
 
 ## Path to production
 
