@@ -17,3 +17,7 @@
 ## Hackathon Context
 
 - Built at **JustBuildLah** (Google x 65labs, Singapore, 5 Dec 2026) by [@aurelien-builds](https://github.com/aurelien-builds).
+
+## Promo video
+
+- **Music:** "Technology Game App Marimba" by Denis Pavlov, from [Pixabay](https://pixabay.com/music/beats-technology-game-app-marimba-science-informational-music-289844/), used under the Pixabay Content License.
