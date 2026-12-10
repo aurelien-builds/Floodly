@@ -64,7 +64,7 @@ So far Floodly has only been run with the Bangkok demo data.
 
 ## Use cases and potential partnerships
 
-Floodly is built for short, fast-changing street flooding after heavy rain, when official sources cover main roads but not individual side streets. [docs/USE_CASES.md](docs/USE_CASES.md) describes when it is useful, who benefits, and potential integrations with city and smart-city programmes, emergency services, ride-hailing and food delivery platforms (rider routing and safety), tourism and visitor safety (stranded tourists asking for help in their own language), and community networks. None of these are current partnerships.
+Floodly is built for short, fast-changing street flooding after heavy rain, when official sources cover main roads but not individual side streets. [docs/USE_CASES.md](docs/USE_CASES.md) describes when it is useful, who benefits, and potential integrations with city and smart-city programmes, emergency services, ride-hailing and food delivery platforms (rider routing and safety), tourism and visitor safety (stranded tourists asking for help in their own language), community networks, and Google's crisis and mapping tools (Google Flood Hub, Waze for Cities, SOS Alerts). None of these are current partnerships.
 
 ## Path to production
 

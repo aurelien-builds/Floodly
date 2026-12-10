@@ -77,6 +77,16 @@ It is **not** meant for large river floods that last weeks, where official monit
 
 **What Floodly could provide:** a shared view of the immediate area and a moderated way to match requests for help with people nearby, with payment demands, ID requests and harassment blocked before delivery.
 
+### 6. Google crisis and mapping tools
+
+Google already runs tools that cover parts of this problem. Floodly's value would be the missing layer between them: confirmed, street-level conditions reported by people on the ground.
+
+- **Google Flood Hub: before the flood.** Flood Hub now publishes AI forecasts of urban flash floods up to 24 hours ahead, alongside its riverine forecasts. The urban forecasts work on a grid of about 20 km × 20 km, so they say *which part of a city* is at risk, not *which street* is flooded. Floodly could show the Flood Hub risk level for the area, and its reports could confirm, street by street, where flooding actually happened. Flood Hub's urban model was trained on Groundsource, a dataset Google built with Gemini from historical news reports, so structured citizen reports are the kind of ground-truth data this research relies on.
+- **Waze for Cities: during the flood, for drivers.** Waze for Cities is a free, two-way data exchange between Waze and public agencies. Partners can push road closures through a data feed (CIFS, the Closure and Incident Feed Specification), and those closures reach drivers on Waze and Google Maps. A city partner could turn streets that Floodly reports as impassable, once verified, into closures in that feed. Waze for Cities is open to authorities, not to apps, so this would run through a city partner such as the BMA.
+- **SOS Alerts (Google Crisis Response): during the flood, for everyone.** SOS Alerts on Google Search and Maps surface information from official sources during a crisis. Floodly would not publish to them directly; it could give the authorities who feed them street-level detail to include.
+
+These are potential integrations. None of them is a current partnership, and each would depend on the agreement of the city or agency involved.
+
 ## How a partnership would be tested
 
 1. **Start with one question per partner.** For a city: would structured photo reports speed up triage? For a delivery platform: would street passability reduce stranded riders?
