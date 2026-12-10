@@ -56,7 +56,22 @@ It is **not** meant for large river floods that last weeks, where official monit
 
 **Why it matters:** fewer riders stranded or injured, fewer failed deliveries, and better data for everyone.
 
-### 4. Community and resident networks
+### 4. Tourists and visitors stranded abroad
+
+**Who it helps:** visitors caught by a flood in a country whose language they do not speak, who do not know the local emergency numbers, and whose hotel or guesthouse may be cut off. Bangkok and other Southeast Asian cities receive millions of visitors during the rainy season.
+
+**What Floodly already does for them:** a visitor records a voice request in their own language (the demo includes English and French tourists). Floodly transcribes it, translates it for local responders and neighbours, extracts the need (medical, evacuation, translation), and replies with spoken guidance in the visitor's language, including which local hotline applies.
+
+**Potential partners:**
+
+- **Tourist police and tourism authorities** (in Thailand, the 1155 tourist police hotline and the Tourism Authority of Thailand): receive translated, structured requests instead of hard-to-understand calls.
+- **Hotels, guesthouses and hostels:** share a QR code to Floodly at check-in during the rainy season, and see requests from their own guests.
+- **Embassies and consulates:** a view of where their nationals are asking for help during a major flood.
+- **Travel insurers and booking platforms:** point policyholders and travellers to Floodly in flood alerts, and receive a structured record of the incident for assistance and claims.
+
+**Design rule:** location and health details from visitors are shared only with responders, and with partners only where the visitor has agreed.
+
+### 5. Community and resident networks
 
 **Who:** neighbourhood groups, condominium management, local volunteer networks.
 

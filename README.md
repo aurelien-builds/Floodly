@@ -51,7 +51,7 @@ In Bangkok, residents already report flooding to the Bangkok Metropolitan Admini
 
 ## Use cases and potential partnerships
 
-Floodly is built for short, fast-changing street flooding after heavy rain, when official sources cover main roads but not individual side streets. [docs/USE_CASES.md](docs/USE_CASES.md) describes when it is useful, who benefits, and potential integrations with city and smart-city programmes, emergency services, ride-hailing and food delivery platforms (rider routing and safety), and community networks. None of these are current partnerships.
+Floodly is built for short, fast-changing street flooding after heavy rain, when official sources cover main roads but not individual side streets. [docs/USE_CASES.md](docs/USE_CASES.md) describes when it is useful, who benefits, and potential integrations with city and smart-city programmes, emergency services, ride-hailing and food delivery platforms (rider routing and safety), tourism and visitor safety (stranded tourists asking for help in their own language), and community networks. None of these are current partnerships.
 
 ## Path to production
 
